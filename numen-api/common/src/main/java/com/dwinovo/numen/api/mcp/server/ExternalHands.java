@@ -21,6 +21,15 @@ public interface ExternalHands {
     /** 主人的一只同伴:稳定 id + 显示名。 */
     record Companion(UUID uuid, String name) {}
 
+    /** Resolve a live companion's display name without blocking the caller. */
+    default String companionName(UUID companion) {
+        return null;
+    }
+
+    /** Refresh any cached companion names on the client main thread. */
+    default void refreshCompanionNames() {
+    }
+
     /** 调用的线程是不是客户端主线程:是的话端点不许在它上面阻塞等 future({@code ExternalBrain#await})。 */
     boolean onMainThread();
 

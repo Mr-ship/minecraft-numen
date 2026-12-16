@@ -53,6 +53,7 @@ public final class LoopHands implements ExternalHands {
     private final Supplier<List<Companion>> roster;
     private final Actions actions;
     private final ConsentVenues venues;
+    private final ConcurrentHashMap<UUID, String> companionNames = new ConcurrentHashMap<>();
     /** 渠道来访着的同伴:她的回话与征询回到那个渠道,直到她这一轮说完。 */
     private final Map<UUID, McpChannels.Channel> visits = new ConcurrentHashMap<>();
     private final Set<UUID> listening = ConcurrentHashMap.newKeySet();
@@ -73,6 +74,9 @@ public final class LoopHands implements ExternalHands {
         this.roster = roster;
         this.actions = actions;
         this.venues = venues;
+        if (onMain.getAsBoolean()) {
+            refreshCompanionNames();
+        }
         venues.register(new ConsentVenues.Venue() {
             @Override
             public void show(ConsentVenues.Offer offer) {
@@ -121,7 +125,47 @@ public final class LoopHands implements ExternalHands {
 
     @Override
     public CompletableFuture<List<Companion>> companions() {
-        return onMain(() -> roster.get().stream().filter(c -> brains.get(c.uuid()) != null).toList());
+        return onMain(() -> {
+            refreshCompanionNames();
+            return roster.get().stream().filter(c -> brains.get(c.uuid()) != null).toList();
+        });
+    }
+
+    @Override
+    public void refreshCompanionNames() {
+        if (!onMain.getAsBoolean()) {
+            return;
+        }
+        List<Companion> current = roster.get();
+        if (current == null) {
+            return;
+        }
+        Set<UUID> live = new java.util.HashSet<>(current.size());
+        for (Companion companion : current) {
+            if (companion == null || companion.uuid() == null) {
+                continue;
+            }
+            live.add(companion.uuid());
+            if (companion.name() != null) {
+                companionNames.put(companion.uuid(), companion.name());
+            } else {
+                companionNames.remove(companion.uuid());
+            }
+        }
+        companionNames.keySet().removeIf(uuid -> !live.contains(uuid));
+    }
+
+    @Override
+    public String companionName(UUID companion) {
+        if (companion == null) {
+            return null;
+        }
+        String name = companionNames.get(companion);
+        if (name == null && onMain.getAsBoolean()) {
+            refreshCompanionNames();
+            name = companionNames.get(companion);
+        }
+        return name;
     }
 
     @Override

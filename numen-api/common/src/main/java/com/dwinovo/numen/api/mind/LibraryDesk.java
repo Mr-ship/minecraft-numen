@@ -571,6 +571,11 @@ public final class LibraryDesk {
         JsonArray hidden = new JsonArray();
         cfg.hiddenTools().forEach(hidden::add);
         o.add("hiddenTools", hidden);
+        if (cfg.externalCompanions() != null) {
+            JsonArray companions = new JsonArray();
+            cfg.externalCompanions().forEach(companions::add);
+            o.add("externalCompanions", companions);
+        }
         o.addProperty("endpoint", mode.endpoint());
         if (mode.clientName() != null) {
             o.addProperty("clientName", mode.clientName());
@@ -595,7 +600,8 @@ public final class LibraryDesk {
             return NOT_CONNECTED;
         }
         var cfg = mode.config();
-        if (body.has("host") || body.has("port") || body.has("callTimeoutSeconds") || body.has("hiddenTools")) {
+        if (body.has("host") || body.has("port") || body.has("callTimeoutSeconds") || body.has("hiddenTools")
+                || body.has("externalCompanions")) {
             List<String> hidden = new ArrayList<>(cfg.hiddenTools());
             if (body.get("hiddenTools") instanceof JsonArray names) {
                 hidden.clear();
@@ -605,7 +611,19 @@ public final class LibraryDesk {
             int port = body.has("port") ? body.get("port").getAsInt() : cfg.port();
             int timeout = body.has("callTimeoutSeconds") ? body.get("callTimeoutSeconds").getAsInt()
                     : cfg.callTimeoutSeconds();
-            if (!mode.applySettings(host, port, Math.max(1, timeout), hidden)) {
+            // 没带这个字段就原样保留用户手写在 mcp_server.json 里的白名单,绝不能丢
+            List<String> externalCompanions = cfg.externalCompanions();
+            if (body.has("externalCompanions")) {
+                JsonElement el = body.get("externalCompanions");
+                if (el.isJsonNull()) {
+                    externalCompanions = null;   // 恢复向后兼容:全部接管
+                } else if (el instanceof JsonArray arr) {
+                    List<String> parsed = new ArrayList<>();
+                    arr.forEach(n -> parsed.add(n.getAsString()));
+                    externalCompanions = parsed;   // 允许空数组 []
+                }
+            }
+            if (!mode.applySettings(host, port, Math.max(1, timeout), hidden, externalCompanions)) {
                 return mode.lastError();
             }
         }

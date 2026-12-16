@@ -47,7 +47,7 @@ public final class McpMode {
     private final McpChannels channels = new McpChannels();
     private final McpAudit audit;
     private final McpStrangers strangers;
-    private McpConfig config;
+    private volatile McpConfig config;
     private McpEndpoint endpoint;
 
     /** 配置文件名,在端点的家里。 */
@@ -68,7 +68,7 @@ public final class McpMode {
         @Override
         public void show(ConsentVenues.Offer offer) {
             McpEndpoint e = endpoint;
-            if (e != null) {
+            if (e != null && driving(offer.companion())) {
                 e.ask(offer.id(), owner, offer.companion(), question(offer), answer -> settle(offer, answer));
             }
         }
@@ -177,13 +177,25 @@ public final class McpMode {
      * @return 起服失败时 {@code false},原因见 {@link #lastError()}
      */
     public boolean applySettings(String host, int port, int callTimeoutSeconds, java.util.List<String> hiddenTools) {
-        boolean wasRunning = enabled;
-        if (wasRunning) {
+        return applySettings(host, port, callTimeoutSeconds, hiddenTools, config.externalCompanions());
+    }
+
+    public boolean applySettings(String host, int port, int callTimeoutSeconds, java.util.List<String> hiddenTools,
+                                 java.util.List<String> externalCompanions) {
+        McpConfig current = config;
+        McpConfig next = current.withEndpoint(host, port, callTimeoutSeconds)
+                .withHiddenTools(hiddenTools)
+                .withExternalCompanions(externalCompanions);
+        boolean needsRestart = enabled && (!current.host().equals(next.host())
+                || current.port() != next.port()
+                || current.callTimeoutSeconds() != next.callTimeoutSeconds()
+                || !current.hiddenTools().equals(next.hiddenTools()));
+        if (needsRestart) {
             stopServer();
         }
-        config = config.withEndpoint(host, port, callTimeoutSeconds).withHiddenTools(hiddenTools);
+        config = next;
         boolean ok = true;
-        if (wasRunning) {
+        if (needsRestart) {
             ok = startServer();
         }
         config = config.withEnabled(enabled);
@@ -211,7 +223,7 @@ public final class McpMode {
         lastError = null;
         limits.configure(config.limits());
         McpEndpoint s = new McpEndpoint(config, tokens, limits, audit, strangers, presence,
-                new ExternalHost(hands, channels, version));
+                new ExternalHost(hands, channels, version, this::config));
         try {
             s.start();
         } catch (Exception ex) {
@@ -250,11 +262,14 @@ public final class McpMode {
 
     /** 这只同伴的驾驶席此刻在外部大脑手里吗。 */
     public boolean driving(UUID companion) {
-        return enabled && presence.drives(owner, companion);
+        McpConfig cfg = config;
+        return enabled && presence.drives(owner, companion)
+                && cfg.allowsExternalCompanion(companion, hands.companionName(companion));
     }
 
     /** 每个客户端刻一次:令牌作废、过期的会话结束。 */
     public void tick() {
+        hands.refreshCompanionNames();
         presence.sweep(tokens::valid);
         McpEndpoint e = endpoint;
         if (e != null) {
