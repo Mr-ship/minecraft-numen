@@ -62,8 +62,16 @@ public final class BlockDigger {
     public DigResult digStep(BlockPos target, Consumer<BodyAction> told) {
         player.controls().stop();
         player.look().at(Vec3.atCenterOf(target));
+        var targetState = player.level().getBlockState(target);
         if (!target.equals(player.mouse().pressing())) {
-            new ToolChoice(Snapshots.of(player)).take(player.level().getBlockState(target), player.hotbar()).ifPresent(told);
+            new ToolChoice(Snapshots.of(player)).take(targetState, player.hotbar()).ifPresent(told);
+        }
+        var guard = com.dwinovo.numen.plugins.minecraft.task.reflex.ToolDurabilityGuard.checkBeforeDig(
+                player, targetState, told);
+        if (guard.blocked()) {
+            cancel();
+            refusal = Verdict.deny(guard.message());
+            return DigResult.REFUSED;
         }
         var selected = player.mouse().dig(target);
         if (selected instanceof Strike.Swinging) {

@@ -52,6 +52,10 @@ public final class Compactor implements MemoryPort {
     static final String SUMMARIZATION_PROMPT = """
             The messages above are a conversation to summarize. Create a structured context checkpoint summary that another LLM will use to continue the work.
 
+            MUST PRESERVE owner preferences and habits, base/chest/furnace/mine coordinates and dimensions,
+            promises/commitments, and death causes and lessons learned. MUST DISCARD small talk/chatter,
+            verbose scan lists and details, and outdated trial-and-error noise; retain only actionable scan findings.
+
             Use this EXACT format:
 
             ## Goal
@@ -88,7 +92,11 @@ public final class Compactor implements MemoryPort {
             The messages above are NEW conversation messages to incorporate into the existing summary provided in <previous-summary> tags.
 
             Update the existing structured summary with new information. RULES:
-            - PRESERVE all existing information from the previous summary
+            - PRESERVE all still-relevant information from the previous summary
+            - MUST PRESERVE owner preferences and habits, base/chest/furnace/mine coordinates and dimensions,
+              promises/commitments, and death causes and lessons learned
+            - MUST DISCARD small talk/chatter, verbose scan lists and details, and outdated trial-and-error noise;
+              retain only actionable scan findings
             - ADD new progress, decisions, and context from the new messages
             - UPDATE the Progress section: move items from "In Progress" to "Done" when completed
             - UPDATE "Next Steps" based on what was accomplished

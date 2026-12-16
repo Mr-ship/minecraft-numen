@@ -31,6 +31,7 @@ public final class RuntimeState {
     private final Supplier<String> ownerLanguage;
     /** 游戏里此刻的时刻(主世界的 {@code dayTime}),{@code <now>} 照它写。 */
     private final LongSupplier dayTime;
+    private final Supplier<com.dwinovo.numen.api.agent.memory.CompanionProgress> progress;
 
     /** 她此刻在做的那件后台活;{@code null} = 身体空闲。 */
     private CurrentTask currentTask;
@@ -50,11 +51,18 @@ public final class RuntimeState {
      */
     public RuntimeState(UUID entityUuid, Supplier<NumenPlayer> her, Supplier<BodySnapshot> body,
                         Supplier<String> ownerLanguage, LongSupplier dayTime) {
+        this(entityUuid, her, body, ownerLanguage, dayTime, () -> null);
+    }
+
+    public RuntimeState(UUID entityUuid, Supplier<NumenPlayer> her, Supplier<BodySnapshot> body,
+                        Supplier<String> ownerLanguage, LongSupplier dayTime,
+                        Supplier<com.dwinovo.numen.api.agent.memory.CompanionProgress> progress) {
         this.entityUuid = entityUuid;
         this.her = her;
         this.body = body;
         this.ownerLanguage = ownerLanguage;
         this.dayTime = dayTime;
+        this.progress = progress;
     }
 
     /**
@@ -114,7 +122,7 @@ public final class RuntimeState {
         BodySnapshot snapshot = body.get();
         String content = nowXml() + selfXml() + ownerXml() + currentTaskXml() + inventoryXml(snapshot) + effectsXml(snapshot) + ridingXml(snapshot)
                 + heldXml(snapshot) + bodyStateXml(snapshot) + nearbyXml(snapshot);
-        String xml = content.isEmpty() ? "" : "<runtime_state>" + content + "</runtime_state>";
+        String xml = withProgress(content.isEmpty() ? "" : "<runtime_state>" + content + "</runtime_state>", progress.get());
         // 原样打出来。"她看到的世界"平时完全不可见,于是"她怎么会这么说"只能靠猜——
         // 而她说的数跟事件对不上时,分不清是她编的还是我们喂错了。开一次 debug 就有答案。
         //
@@ -122,6 +130,16 @@ public final class RuntimeState {
         //  镜像还停在旧进度,于是她照着旧数说"还差一点"。)
         Constants.LOG.debug("[numen-ctx#{}] runtime_state → {}", entityUuid, xml);
         return xml;
+    }
+
+    /** 客户端的任务检查点与服务端身体镜像放在同一个信封里,每次请求现取。 */
+    public static String withProgress(String runtimeXml, com.dwinovo.numen.api.agent.memory.CompanionProgress progress) {
+        String checkpoint = progress == null ? "" : progress.formatCompactXml();
+        if (checkpoint.isEmpty()) return runtimeXml;
+        if (runtimeXml.isEmpty()) return "<runtime_state>" + checkpoint + "</runtime_state>";
+        int end = runtimeXml.lastIndexOf("</runtime_state>");
+        if (end < 0) throw new IllegalArgumentException("runtime state must have a runtime_state envelope");
+        return runtimeXml.substring(0, end) + checkpoint + runtimeXml.substring(end);
     }
 
     /**

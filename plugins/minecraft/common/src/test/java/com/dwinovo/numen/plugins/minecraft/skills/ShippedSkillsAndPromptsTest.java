@@ -1,0 +1,168 @@
+package com.dwinovo.numen.plugins.minecraft.skills;
+
+import com.dwinovo.numen.api.NumenIo;
+import com.dwinovo.numen.api.agent.prompt.NumenPrompts;
+import com.dwinovo.numen.api.agent.skill.SkillRegistry;
+import com.dwinovo.numen.api.home.Home;
+import com.dwinovo.numen.api.library.EntryId;
+import com.dwinovo.numen.api.library.FrontMatter;
+import com.dwinovo.numen.api.library.Library;
+import com.dwinovo.numen.api.library.LibraryHub;
+import com.dwinovo.numen.api.library.Switches;
+import org.junit.jupiter.api.Test;
+import org.junit.jupiter.api.io.TempDir;
+
+import java.io.IOException;
+import java.io.InputStream;
+import java.nio.charset.StandardCharsets;
+import java.nio.file.Files;
+import java.nio.file.Path;
+import java.util.List;
+import java.util.Set;
+
+import static org.junit.jupiter.api.Assertions.assertEquals;
+import static org.junit.jupiter.api.Assertions.assertFalse;
+import static org.junit.jupiter.api.Assertions.assertNotNull;
+import static org.junit.jupiter.api.Assertions.assertTrue;
+
+/**
+ * 随模组发布、开机同步进玩家库的那两份技能与系统提示的契约:技能头部写清触发条件、正文带齐核心规则,
+ * 但系统提示里只列 name + description —— 正文按需加载,不常驻占上下文。人设与提示都去掉客服腔。
+ */
+class ShippedSkillsAndPromptsTest {
+
+    private static final String SPEEDRUN = "/numen/skills/minecraft/diamond_armor_speedrun/SKILL.md";
+    private static final String SURVIVAL = "/numen/skills/minecraft/survival-basics/SKILL.md";
+    private static final List<String> PERSONAS = List.of("老墨", "阿光", "小焰", "暖暖", "团子");
+    private static final List<String> SERVICE_CLICHES = List.of("好的主人", "效劳", "请问还有什么", "我已为您完成");
+
+    @TempDir
+    static Path home;
+
+    private static String resource(String path) throws IOException {
+        try (InputStream in = ShippedSkillsAndPromptsTest.class.getResourceAsStream(path)) {
+            assertNotNull(in, "resource missing from classpath: " + path);
+            return new String(in.readAllBytes(), StandardCharsets.UTF_8);
+        }
+    }
+
+    private static FrontMatter.Parsed front(String path) throws IOException {
+        FrontMatter.Parsed parsed = FrontMatter.parse(resource(path));
+        assertFalse(parsed.frontmatter().isEmpty(), "no frontmatter in " + path);
+        return parsed;
+    }
+
+    private static void containsAll(String body, List<String> needles, String what) {
+        for (String needle : needles) {
+            assertTrue(body.contains(needle), what + " is missing: " + needle);
+        }
+    }
+
+    // (a) 两份 SKILL.md 可被 FrontMatter 解析,name/description 非空且写明触发条件
+    @Test
+    void frontmatterParsesWithNameAndTriggerDescription() throws IOException {
+        FrontMatter.Parsed speedrun = front(SPEEDRUN);
+        assertEquals("diamond_armor_speedrun", speedrun.frontmatter().get("name"));
+        String sd = speedrun.frontmatter().get("description");
+        assertNotNull(sd);
+        assertTrue(sd.contains("钻石甲") && sd.contains("按需加载") && sd.contains("不要加载"), sd);
+
+        FrontMatter.Parsed survival = front(SURVIVAL);
+        assertEquals("survival-basics", survival.frontmatter().get("name"));
+        String vd = survival.frontmatter().get("description");
+        assertNotNull(vd);
+        assertTrue(vd.contains("survival_basics") && vd.contains("load only when") && vd.contains("do not load"), vd);
+    }
+
+    // (b) 钻石甲速通正文带齐核心规则
+    @Test
+    void speedrunBodyCoversAllCoreRules() throws IOException {
+        String body = front(SPEEDRUN).content();
+        containsAll(body, List.of(
+                "12 块铁矿", "备用铁镐 3", "盾牌 1", "严禁合成全套铁甲",
+                "y = -53", "-59", "y = -54", "y = -58", "间隔 3 格",
+                "24 颗钻石", "头盔 5", "胸甲 8", "护腿 7", "靴子 4",
+                "半血立刻举盾", "封住身后墙", "吃食物回血",
+                "骷髅", "插火把", "封堵侧洞",
+                "严禁直挖脚下",
+                "耐久接近预警线", "换备用铁镐",
+                "60-90 秒", "Progress", "矿道当前坐标", "已获钻石数", "下一步"
+        ), "diamond_armor_speedrun");
+    }
+
+    // (c) survival-basics 实战章节齐全
+    @Test
+    void survivalBasicsBodyCoversFiveFieldChapters() throws IOException {
+        String body = front(SURVIVAL).content();
+        containsAll(body, List.of(
+                "夜晚行为", "光照 0", "火把",
+                "食物管理", "饱食度", "18",
+                "床与重生点", "8 格", "下界", "末地",
+                "苦力怕安全距离", "4 格",
+                "末影人规避", "不要直视末影人的头部", "2 格高顶棚"
+        ), "survival-basics");
+        // 原有机制表并未被替换掉
+        containsAll(body, List.of("## Health and hunger", "## Food", "## Day, night and sleeping"), "survival-basics");
+    }
+
+    // (d) SkillRegistry.formatList() 只输出 name + description,正文不进系统提示
+    @Test
+    void formatListOnlyShowsNameAndDescription() throws IOException {
+        Path dir = Files.createDirectories(home.resolve("server").resolve("skills").resolve("minecraft"));
+        for (String skill : List.of("diamond_armor_speedrun", "survival-basics")) {
+            Path slot = Files.createDirectories(dir.resolve(skill));
+            Files.writeString(slot.resolve(SkillRegistry.SKILL_FILENAME),
+                    resource("/numen/skills/minecraft/" + skill + "/SKILL.md"));
+        }
+        LibraryHub hub = LibraryHub.local(new Home(home.resolve("server"), NumenIo.inline("test")),
+                Switches.inMemory(), List.of(), Set.of());
+        Library library = hub.library(SkillRegistry.KIND);
+        SkillRegistry skills = SkillRegistry.of(library, () -> List.of(
+                new EntryId("minecraft", "diamond_armor_speedrun"),
+                new EntryId("minecraft", "survival-basics")));
+
+        String list = skills.formatList();
+        assertTrue(list.startsWith(NumenPrompts.SKILLS_INTRO), list);
+        assertTrue(list.contains("- diamond_armor_speedrun: "), list);
+        assertTrue(list.contains("- survival-basics: "), list);
+        // 正文的标记一个都不能出现在摘要里 —— 证明按需加载,没把技能全文塞进系统提示
+        for (String bodyMark : List.of("# 钻石甲速通", "## 极简铁阶段", "## 防 300s 超时节奏",
+                "半血立刻举盾后撤", "## Health and hunger", "## 实战判断", "### 末影人规避")) {
+            assertFalse(list.contains(bodyMark), "skill body leaked into the system prompt: " + bodyMark);
+        }
+        // 一个技能恰好一行,描述里的换行也压成了空格
+        long lines = list.lines().filter(line -> line.startsWith("- ")).count();
+        assertEquals(2, lines, list);
+    }
+
+    // (e) 5 份人设非空、有具体生活与情绪反应、不含客服腔套话
+    @Test
+    void personasAreConcreteAndFreeOfServiceClichés() throws IOException {
+        for (String name : PERSONAS) {
+            String md = resource("/numen/persona/minecraft/" + name + ".md");
+            assertTrue(md.length() > 200, name + " persona is empty or too short");
+            containsAll(md, List.of("生活细节与小动作", "闲时主动", "现场短反应", "钻石", "骷髅", "底线",
+                    "客服腔"), name + " persona");
+            long lineCount = md.lines().count();
+            assertTrue(lineCount >= 35 && lineCount <= 50, name + " persona is " + lineCount + " lines");
+            for (String cliché : SERVICE_CLICHES) {
+                assertFalse(md.contains(cliché), name + " persona uses service cliché: " + cliché);
+            }
+        }
+    }
+
+    // (f) FIXED 含去客服腔/口语化汇报与没任务主动找事、身体细节规则
+    @Test
+    void fixedPromptBansServiceVoiceAndAddsInitiative() {
+        String fixed = NumenPrompts.FIXED;
+        containsAll(fixed, List.of(
+                "# Speaking", "strictly one or two short spoken sentences",
+                "Never customer-service voice or a formulaic report",
+                "no \"好的主人,我已为您完成", "Speak at key moments only",
+                "A rare find", "genuine reaction",
+                "# Initiative & Presence", "With no task, don't stand around waiting",
+                "find something useful nearby", "face the one you are talking to",
+                "step back and take cover", "record the goal, coordinates and next step with Progress"
+        ), "NumenPrompts.FIXED");
+    }
+}

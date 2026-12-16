@@ -31,6 +31,18 @@ import static org.junit.jupiter.api.Assertions.assertTrue;
 /** 整理记忆:什么时候该自己动手、摘要怎么落地、连着失败就停手、清空不删记录。 */
 class CompactorTest {
 
+    @Test
+    void bothCheckpointPromptsPreserveDurableFactsAndDiscardNoise() {
+        for (String prompt : List.of(Compactor.SUMMARIZATION_PROMPT, Compactor.UPDATE_SUMMARIZATION_PROMPT)) {
+            for (String required : List.of("owner preferences and habits", "base/chest/furnace/mine coordinates",
+                    "promises/commitments", "death causes and lessons learned", "MUST DISCARD small talk/chatter",
+                    "verbose scan lists and details", "outdated trial-and-error noise", "## Goal",
+                    "## Constraints & Preferences", "## Progress", "## Key Decisions", "## Next Steps", "## Critical Context")) {
+                assertTrue(prompt.contains(required), required);
+            }
+        }
+    }
+
     private static final int WINDOW = 64_000;
 
     private static final LlmEndpoint PLAIN = endpoint("", "");
