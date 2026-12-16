@@ -41,5 +41,9 @@
   "numen_minecraft.reflex.flee_died": "Fleeing over: killed by %s",
   "numen_minecraft.reflex.landed": "Landed",
   "numen_minecraft.reflex.breathed": "Got air",
-  "numen_minecraft.reflex.freed": "Got free"
+  "numen_minecraft.reflex.freed": "Got free",
+  "numen_minecraft.activity.fire_escape": "Escaping fire or lava",
+  "numen_minecraft.activity.vital_survival": "Recovering at low health",
+  "numen_minecraft.reflex.fire_escaped": "Escaped fire/lava: health %1$s/%2$s",
+  "numen_minecraft.reflex.vital_survival": "Low-health recovery done: health %1$s/%2$s"
 }

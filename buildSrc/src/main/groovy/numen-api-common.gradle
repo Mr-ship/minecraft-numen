@@ -159,6 +159,8 @@ tasks.register('apiJar', Jar) {
     include 'com/dwinovo/numen/api/agent/scope/**'     // Handle:登记交回的句柄(TaskFactory 等公开登记点的返回类型)
     include 'com/dwinovo/numen/api/area/**'            // 一块地方(格、团、区域)——API 函数的值类型,Lua 值转换也认它
     include 'com/dwinovo/numen/api/task/**'            // task contract + the registration points a pack drives
+    include 'com/dwinovo/numen/api/config/ReflexConfig*.class' // 可配置安全反射阈值与开关，供插件反射链读取
+    include 'com/dwinovo/numen/api/agent/memory/CompanionProgress*.class' // ClientContext.progress() 公开返回类型
     include 'com/dwinovo/numen/api/mc/**'              // 以她的身份跑指令的两样现成件:回话去处(Echo)与补全引擎(Completions);插件里跑指令的函数与别的插件(OnHer)共用
     include 'com/dwinovo/numen/api/knowledge/**'       // 配方与物品说明的值类型:插件里查配方、用途、物品说明的函数交回的页
     include 'com/dwinovo/numen/api/sdk/**'             // API 函数的写法:@Fn、值转换、调用的原语——插件经 NumenApi.api 登记

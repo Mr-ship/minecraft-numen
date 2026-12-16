@@ -41,5 +41,9 @@
   "numen_minecraft.reflex.flee_died": "躲避结束:被%s击杀",
   "numen_minecraft.reflex.landed": "已落地",
   "numen_minecraft.reflex.breathed": "已换气",
-  "numen_minecraft.reflex.freed": "已脱困"
+  "numen_minecraft.reflex.freed": "已脱困",
+  "numen_minecraft.activity.fire_escape": "正在灭火脱险",
+  "numen_minecraft.activity.vital_survival": "低血保命回避中",
+  "numen_minecraft.reflex.fire_escaped": "已脱离火/岩浆:生命值 %1$s/%2$s",
+  "numen_minecraft.reflex.vital_survival": "已应急保命:生命值 %1$s/%2$s"
 }

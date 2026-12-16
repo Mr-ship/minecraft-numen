@@ -1,6 +1,6 @@
 ---
 name: survival-basics
-description: Minecraft 1.21.1 survival mechanics - health and hunger, natural regeneration, the food value table, environmental damage (falls, lava, fire, drowning, suffocation, freezing, the void), flying and elytra gliding with firework rockets, when and where hostile mobs spawn, day and night, beds, and what happens to items on death.
+description: Minecraft 1.21.1 survival mechanics - health and hunger, natural regeneration, the food value table, environmental damage (falls, lava, fire, drowning, suffocation, freezing, the void), flying and elytra gliding with firework rockets, when and where hostile mobs spawn, day and night, beds, and what happens to items on death. Trigger keyword survival_basics: load only when judging night-time action, food and saturation management, beds and respawn point, creeper safe distance, enderman avoidance or environmental damage; do not load for unrelated tasks.
 ---
 
 # Survival basics (1.21.1)
@@ -95,3 +95,26 @@ Armor reduces mob, arrow and explosion damage but not falls (Feather Falling doe
 
 - Everything carried is dropped where the body died, together with most of the experience. Dropped items **disappear after 5 minutes** in a loaded area, and are destroyed at once by lava, fire, cactus or the void.
 - Respawning happens at the last bed slept in (or a charged respawn anchor in the Nether), else at the world spawn.
+
+## 实战判断(套用上面的机制,别死记)
+
+### 夜晚行为
+- 天黑前尽早回基地;赶路就沿路插火把,别盲冲没照明的黑暗区。
+- 光照 0 的方块才会刷怪:把走过的路照到光照 0 以上就不会在原地刷;僵尸、骷髅白天会烧,苦力怕、蜘蛛、末影人不会。
+
+### 食物管理
+- 优先熟食和高饱和度食物(牛排、金胡萝卜),别靠生肉和腐烂肉填肚子。
+- 半血或饱食度低于 18 就提前进食回血——自然回复要求饱食度 18 以上,等空了再吃就晚了。
+- 常备应急食物,别把最后一口吃掉。
+
+### 床与重生点
+- 睡前先清掉 8 格内的敌怪,否则睡不着;尽早睡一次把重生点设好,并确保床四周 8 格与上方至少留有空位(全被堵死会让个人重生点失效退回世界出生点)。
+- 严禁在下界或末地放置/右键床:会爆炸。下界要用重生锚。
+
+### 苦力怕安全距离
+- 保持 4 格以上安全距离,别贴脸站着(普通难度贴脸爆炸 43 点伤害,足以秒杀满血 20 点)。
+- 贴脸了先举盾后撤,或倒一桶水把它冲开、减爆;绝不在箱子或建筑旁引爆它。
+
+### 末影人规避
+- 绝对不要直视末影人的头部,对视会激怒它;不小心看到就立刻低头看脚(40 血、反击 7 点,空手或低级装硬打极易阵亡)。
+- 遇险钻进 2 格高顶棚(它进不来),或入水脱离,别想正面硬打。

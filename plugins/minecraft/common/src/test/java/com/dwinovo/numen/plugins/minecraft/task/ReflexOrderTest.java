@@ -1,9 +1,11 @@
 package com.dwinovo.numen.plugins.minecraft.task;
 
 import com.dwinovo.numen.plugins.minecraft.task.chain.BreathChain;
+import com.dwinovo.numen.plugins.minecraft.task.chain.FireLavaEscapeChain;
 import com.dwinovo.numen.plugins.minecraft.task.chain.MLGChain;
 import com.dwinovo.numen.plugins.minecraft.task.chain.MobDefenseChain;
 import com.dwinovo.numen.plugins.minecraft.task.chain.UnstuckChain;
+import com.dwinovo.numen.plugins.minecraft.task.chain.VitalSurvivalChain;
 import com.dwinovo.numen.api.task.reflex.Reflex;
 import org.junit.jupiter.api.Test;
 
@@ -24,10 +26,12 @@ class ReflexOrderTest {
 
     /** {@code NumenContent.registerReflexes} 注册的顺序,先注册的先被问到。 */
     private static final List<Reflex> ORDER = List.of(
-            new MLGChain(),          // 10 — 正在坠落是最迫近的死法
-            new BreathChain(),       // 20 — 淹水是硬计时:先浮上去,打架等会儿
-            new MobDefenseChain(),   // 30
-            new UnstuckChain());     // 50 — 卡住只是烦人,绝不该压过打架或吃饭
+            new MLGChain(),             // 10 — 正在坠落是最迫近的死法
+            new FireLavaEscapeChain(),  // 15 — 岩浆/着火秒伤极高，紧随防摔
+            new BreathChain(),          // 20 — 淹水是硬计时:先浮上去,打架等会儿
+            new VitalSurvivalChain(),   // 25 — 半血保命/举盾/封墙/进食，先于常规战斗
+            new MobDefenseChain(),      // 30
+            new UnstuckChain());        // 50 — 卡住只是烦人,绝不该压过打架或吃饭
 
     @Test
     void fallSaveOutranksEverything() {
@@ -39,6 +43,10 @@ class ReflexOrderTest {
     void breathOutranksFighting() {
         // 淹水是一个走完就死的计时器,而打架可以边退边打
         assertTrue(indexOf("breath") < indexOf("mob_defense"));
+        assertTrue(indexOf("mlg") < indexOf("fire_lava_escape"));
+        assertTrue(indexOf("fire_lava_escape") < indexOf("breath"));
+        assertTrue(indexOf("breath") < indexOf("vital_survival"));
+        assertTrue(indexOf("vital_survival") < indexOf("mob_defense"));
     }
 
     @Test

@@ -1,5 +1,6 @@
 package com.dwinovo.numen.plugins.minecraft.task.chain;
 
+import com.dwinovo.numen.api.config.ReflexConfig;
 import com.dwinovo.numen.api.entity.NumenPlayer;
 import com.dwinovo.numen.api.sdk.EntityLabel;
 import com.dwinovo.numen.api.task.Activity;
@@ -13,6 +14,7 @@ import com.dwinovo.numen.plugins.minecraft.combat.Danger;
 import com.dwinovo.numen.plugins.minecraft.task.combat.AttackCompanionTask;
 import com.dwinovo.numen.plugins.minecraft.task.combat.AttackTaskRecord;
 import com.dwinovo.numen.plugins.minecraft.task.combat.Fleeing;
+import com.dwinovo.numen.plugins.minecraft.task.survival.SafetyReflexDecisions;
 
 import net.minecraft.core.registries.BuiltInRegistries;
 import net.minecraft.world.entity.Entity;
@@ -78,6 +80,7 @@ public final class MobDefenseChain implements Task, Reflex {
     }
 
     private Episode episode;
+    private long cooldownUntil = Long.MIN_VALUE;
     /** 这一游戏刻的扫描:触发与应对同一刻问多次,只扫一次。 */
     private long scannedAt = Long.MIN_VALUE;
     private List<Mob> after = List.of();
@@ -89,9 +92,20 @@ public final class MobDefenseChain implements Task, Reflex {
     @Override
     public boolean canRun(NumenPlayer companion) {
         long now = companion.level().getGameTime();
+        ReflexConfig.Snapshot cfg = ReflexConfig.current();
         scan(companion, now);
         if (episode == null) {
+            if (SafetyReflexDecisions.inCooldown(now, cooldownUntil)) {
+                return false;
+            }
             return HostileResponse.of(companion) != HostileResponse.NOTHING && !dangers.isEmpty();
+        }
+        // 避免单次自卫反射无限抢占主人明确下达的指令：超出抢占时长上限且并非危急血量时主动让位进入短暂冷却
+        if (SafetyReflexDecisions.holdBudgetExceeded(now - episode.began, cfg)
+                && !SafetyReflexDecisions.isCriticalHealth(companion.getHealth(), companion.getMaxHealth(), cfg)) {
+            cooldownUntil = now + cfg.reflexCooldownTicks();
+            end(companion);
+            return false;
         }
         // 应对还在跑就不收:她走位、跑开的过程里怪常常不在击打距离内,不再是"危险",却还在追;打完没有、甩开没有由应对自己说
         if (!dangers.isEmpty() || episode.response != null) {
@@ -107,11 +121,22 @@ public final class MobDefenseChain implements Task, Reflex {
     @Override
     public TaskState tick(NumenPlayer companion) {
         long now = companion.level().getGameTime();
+        ReflexConfig.Snapshot cfg = ReflexConfig.current();
         scan(companion, now);
+        boolean preferFlee = HostileResponse.of(companion) == HostileResponse.FLEE
+                || SafetyReflexDecisions.shouldPreferFlee(companion.getHealth(), companion.getMaxHealth(),
+                        !dangers.isEmpty(), cfg);
         if (episode == null) {
-            episode = new Episode(HostileResponse.of(companion) == HostileResponse.FLEE ? Mode.FLEE : Mode.FIGHT, now);
+            episode = new Episode(preferFlee ? Mode.FLEE : Mode.FIGHT, now);
             Constants.LOG.info("[numen-defense] {} — {} hostile(s) after her",
                     episode.mode, after.size());
+        } else if (preferFlee && episode.mode == Mode.FIGHT) {
+            // 战斗中掉到低血量时立即转为优先逃跑，避免继续硬刚送命
+            if (episode.response != null) {
+                episode.response.result(TaskState.CANCELLED);
+                episode.response = null;
+            }
+            episode.mode = Mode.FLEE;
         }
         after.forEach(mob -> episode.seen.putIfAbsent(mob.getId(), mob));
         // 应对没了而场上还有危险就开一个新的,开了当刻就跑一刻:这一刻挨的打要由它认领(见 dealingWith)

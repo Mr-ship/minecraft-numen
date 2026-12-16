@@ -75,6 +75,7 @@ public class CommonClass {
         ToolRegistry.register(new com.dwinovo.numen.api.agent.tool.SkillTool());
         ToolRegistry.register(new com.dwinovo.numen.api.agent.tool.TodoTool());
         ToolRegistry.register(new com.dwinovo.numen.api.agent.tool.MemoryTool());
+        ToolRegistry.register(new com.dwinovo.numen.api.agent.tool.ProgressTool());
         ToolRegistry.register(new com.dwinovo.numen.api.agent.tool.ApiSearchTool());
         ToolRegistry.register(new com.dwinovo.numen.api.agent.tool.AskUserQuestionTool());
         ToolRegistry.register(new com.dwinovo.numen.api.agent.tool.ContactTools.ListContacts());

@@ -6,6 +6,9 @@ package com.dwinovo.numen.api.sdk;
  */
 public interface ClientContext {
 
+    /** 当前同伴的持久任务检查点;不持有大脑的上下文没有它。 */
+    default com.dwinovo.numen.api.agent.memory.CompanionProgress progress() { return null; }
+
     /**
      * 她的大脑里这种类型的那一样东西。
      *

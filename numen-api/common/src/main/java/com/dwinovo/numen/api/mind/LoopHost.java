@@ -31,6 +31,8 @@ import com.dwinovo.numen.api.agent.loop.Program;
 import com.dwinovo.numen.api.agent.memory.Compactor;
 import com.dwinovo.numen.api.agent.memory.LegacyNotes;
 import com.dwinovo.numen.api.agent.memory.NoteBook;
+import com.dwinovo.numen.api.agent.memory.CompanionProgress;
+import com.dwinovo.numen.api.agent.request.RuntimeState;
 import com.dwinovo.numen.api.agent.provider.AssistantTurn;
 import com.dwinovo.numen.api.agent.provider.LlmToolCall;
 import com.dwinovo.numen.api.agent.provider.Picture;
@@ -140,6 +142,7 @@ public final class LoopHost implements ClientContext {
     private final MemoryPreamble memory;
     private final BodyMirror body = new BodyMirror();
     private final NoteBook notes;
+    private final CompanionProgress progress;
     private final SkillRegistry skills;
     private final SeatPrograms programs;
     private final CompanionToolPort tools;
@@ -251,13 +254,20 @@ public final class LoopHost implements ClientContext {
                 return parts.seat().getMemory(companion, name);
             }
         }, () -> (int) (clock.dayTime / 24000L));
-        this.memory = new MemoryPreamble(notes);
+        this.progress = new CompanionProgress(home);
+        this.memory = new MemoryPreamble(notes, progress);
         this.queue = new EventQueue();
         this.bindingDoc = new JsonDoc(home.file(Bindings.FILE), Bindings.FORMAT, home.io());
         this.skills = SkillRegistry.of(parts.libraries().apply(Mount.SKILLS.kind()), () -> mounted(Mount.SKILLS));
         this.programs = new SeatPrograms(parts.seat(), companion, parts.main(), () -> generation,
                 this::stateArrived);
-        ToolAnchor anchor = new ToolAnchor() {
+        class Anchor implements ToolAnchor, ClientContext {
+            @Override
+            public <T> T of(Class<T> type) { return LoopHost.this.of(type); }
+
+            @Override
+            public CompanionProgress progress() { return progress; }
+
             @Override
             public UUID entityUuid() {
                 return companion;
@@ -323,12 +333,13 @@ public final class LoopHost implements ClientContext {
             public boolean channelVisit() {
                 return visiting.getAsBoolean();
             }
-        };
+        }
+        ToolAnchor anchor = new Anchor();
         this.tools = new CompanionToolPort(companion, () -> anchor, programs, parts.tools(), this::receiptAfterCut);
         this.tokens = new TokenLedger(companion, new JsonDoc(home.file(STATS), JsonDoc.Format.of(1), home.io()));
         this.compactor = new Compactor(companion.toString(), convo, () -> parts.mind().endpoint(bound(Slot.PROVIDER)));
         this.loop = new AgentLoop(companion.toString(), new Model(), tools, convo, queue, compactor, new Host());
-        this.goals = new GoalSteward(companion.toString(), loop, convo, queue, body::xml, body::bodyOnFiniteTask);
+        this.goals = new GoalSteward(companion.toString(), loop, convo, queue, this::runtimeState, body::bodyOnFiniteTask);
         loop.subscribe(tokens::on);
         loop.subscribe(this::reportRun);
         loop.subscribe(compactor::on);
@@ -558,6 +569,7 @@ public final class LoopHost implements ClientContext {
     @Override
     public <T> T of(Class<T> type) {
         Object found = type == NoteBook.class ? notes
+                : type == CompanionProgress.class ? progress
                 : type == SkillRegistry.class ? skills
                 : type == Catalog.class ? catalog : null;
         if (found == null) {
@@ -695,6 +707,9 @@ public final class LoopHost implements ClientContext {
         return notes;
     }
 
+    @Override
+    public CompanionProgress progress() { return progress; }
+
     /** 她的技能。 */
     public SkillRegistry skills() {
         return skills;
@@ -712,7 +727,7 @@ public final class LoopHost implements ClientContext {
 
     /** 下一次请求里 {@code <runtime_state>} 此刻的样子:最近一次服务端说的。 */
     public String runtimeState() {
-        return body.xml();
+        return RuntimeState.withProgress(body.xml(), progress);
     }
 
     /** 她向主人提的问题:面板读它、主人在上面作答。 */
@@ -1185,7 +1200,7 @@ public final class LoopHost implements ClientContext {
         public ModelRequest turnRequest(long runId, int n) {
             LlmEndpoint endpoint = parts.mind().endpoint(bound(Slot.PROVIDER));
             // xml 只算一次:记下来的必须就是发出去的那一份
-            String xml = body.xml();
+            String xml = runtimeState();
             // 型号不收图就不发结果带图的工具:发了她也用不上它的结果
             List<NumenTool> offered = parts.tools().all().stream()
                     .filter(tool -> endpoint.model().images() || !tool.returnsPictures()).toList();

@@ -32,8 +32,11 @@ public final class NumenReflexes {
 
     public static void registerAll() {
         ReflexRegistry.register(new MLGChain());
+        ReflexRegistry.register(new com.dwinovo.numen.plugins.minecraft.task.chain.FireLavaEscapeChain());
         ReflexRegistry.register(new com.dwinovo.numen.plugins.minecraft.task.chain.BreathChain());
+        ReflexRegistry.register(new com.dwinovo.numen.plugins.minecraft.task.chain.VitalSurvivalChain());
         ReflexRegistry.register(new MobDefenseChain());
         ReflexRegistry.register(new UnstuckChain());
+        ReflexRegistry.register(ToolDurabilityGuard.REFLEX);
     }
 }

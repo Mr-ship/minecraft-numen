@@ -122,8 +122,12 @@ public final class NumenContent {
         // 打架 —— 这条排序是有单测守着的(ReflexOrderTest)。
         com.dwinovo.numen.api.task.BrainChains.register(10,
                 com.dwinovo.numen.plugins.minecraft.task.chain.MLGChain::new);
+        com.dwinovo.numen.api.task.BrainChains.register(15,
+                com.dwinovo.numen.plugins.minecraft.task.chain.FireLavaEscapeChain::new);
         com.dwinovo.numen.api.task.BrainChains.register(20,
                 com.dwinovo.numen.plugins.minecraft.task.chain.BreathChain::new);
+        com.dwinovo.numen.api.task.BrainChains.register(25,
+                com.dwinovo.numen.plugins.minecraft.task.chain.VitalSurvivalChain::new);
         com.dwinovo.numen.api.task.BrainChains.register(30,
                 com.dwinovo.numen.plugins.minecraft.task.chain.MobDefenseChain::new);
         com.dwinovo.numen.api.task.BrainChains.register(50,

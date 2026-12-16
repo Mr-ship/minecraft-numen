@@ -135,9 +135,28 @@ public final class ScanApi {
             + "program's receipt says which part it missed.")
     @SeeAlso({"minecraft.scan.nearest_block", "minecraft.scan.vein", "minecraft.scan.block_types", "minecraft.work.dig",
             "minecraft.scan.block"})
+    @Note("For large scans prefer minecraft.scan.blocks_summary, or restrict this list with count.")
     public static Pending<List<BlockAt>> blocks(ServerCall call, Blocks args) {
         return ScanOps.blocks(call.her(), args.radius().orElse(DEFAULT_SEARCH_RADIUS),
                 ToolParse.parseBlocks(args.blockIds()), args.count().orElse(null));
+    }
+
+    public record BlocksSummary(@Doc("The block ids or #tags to search for.") @Rest List<String> blockIds,
+                                @Doc("Spherical search radius in blocks.")
+                                @Omitted("search " + DEFAULT_SEARCH_RADIUS + " blocks around you") Optional<Integer> radius,
+                                @Doc("Maximum nearest entries; zero gives counts only.")
+                                @Omitted("show " + ScanSummary.DEFAULT_LIMIT) Optional<Integer> limit) {}
+
+    @Fn("Summarize matching blocks: total, shown, truncated, nearest entries and counts by block name.")
+    @Example("minecraft.scan.blocks_summary(\"iron_ore\", \"deepslate_iron_ore\", {radius = 32, limit = 8})")
+    @Note("Prefer this for large scans. Counts cover every collected match, while nearest shows at most limit "
+            + "entries (default 8). Only loaded terrain is read; coverage warnings and the scan collection cap "
+            + "still apply, so total is not proof of a fully searched radius.")
+    public static Pending<ScanSummary.BlockSummary> blocksSummary(ServerCall call, BlocksSummary args) {
+        BlockPos origin = call.her().blockPosition().immutable();
+        return ScanOps.blocks(call.her(), args.radius().orElse(DEFAULT_SEARCH_RADIUS),
+                ToolParse.parseBlocks(args.blockIds()), null)
+                .then(all -> ScanSummary.summarizeBlocks(all, args.limit().orElse(ScanSummary.DEFAULT_LIMIT), origin));
     }
 
     // ---- nearest_block ----
@@ -177,6 +196,7 @@ public final class ScanApi {
     @Note("Only loaded terrain is read: when the program's receipt says part of the radius was not read, kinds out there "
             + "are UNKNOWN, not absent.")
     @SeeAlso({"minecraft.scan.blocks", "minecraft.scan.nearest_block", "minecraft.scan.map", "minecraft.scan.block"})
+    @Note("For a large search of known block ids prefer minecraft.scan.blocks_summary, or blocks with count.")
     public static Pending<List<ScanOps.BlockType>> blockTypes(ServerCall call, Types args) {
         return ScanOps.types(call.her(), args.radius().orElse(DEFAULT_TYPES_RADIUS));
     }
@@ -238,6 +258,7 @@ public final class ScanApi {
             + "(player@ab12cd for a player, with its name in name): the code is the start of the entity's UUID, so it is the same "
             + "after a restart.")
     @SeeAlso({"minecraft.scan.entity", "minecraft.scan.map", "minecraft.fight.attack", "minecraft.use.entity"})
+    @Note("For large scans prefer minecraft.scan.entities_summary to limit the returned details.")
     public static List<Seen> entities(ServerCall call, Entities args) {
         NumenPlayer self = call.her();
         double radius = Math.clamp(args.radius().orElse((double) DEFAULT_ENTITY_RADIUS), MIN_ENTITY_RADIUS,
@@ -254,6 +275,22 @@ public final class ScanApi {
             out.add(row(e, basics(self, e)));
         }
         return out;
+    }
+
+    public record EntitiesSummary(@Doc("Which entities: hostile, passive, player, item or all.")
+                                  @Omitted("list all of them") @Positional Optional<Kind> typeFilter,
+                                  @Doc("Search radius in blocks (1-64).")
+                                  @Omitted("look " + DEFAULT_ENTITY_RADIUS + " blocks around you") Optional<Double> radius,
+                                  @Doc("Maximum nearest entries; zero gives counts only.")
+                                  @Omitted("show " + ScanSummary.DEFAULT_LIMIT) Optional<Integer> limit) {}
+
+    @Fn("Summarize nearby entities: total, shown, truncated, nearest entries and counts by entity type.")
+    @Example("minecraft.scan.entities_summary(\"hostile\", {radius = 32, limit = 8})")
+    @Note("Prefer this for large scans; counts cover all matching entities, with only the nearest limit entries "
+            + "shown (default 8). Instant and read-only, with the same filters and radius as entities.")
+    public static ScanSummary.EntitySummary entitiesSummary(ServerCall call, EntitiesSummary args) {
+        return ScanSummary.summarizeEntities(entities(call, new Entities(args.typeFilter(), args.radius())),
+                args.limit().orElse(ScanSummary.DEFAULT_LIMIT));
     }
 
     /** 一只实体本身的事:编号、种类、位置、名字,加上哪一类、离她多远、血量、是谁的。列一片与细看一只说的是这同一份。 */

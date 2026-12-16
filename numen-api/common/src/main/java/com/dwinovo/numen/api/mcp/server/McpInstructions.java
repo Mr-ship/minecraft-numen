@@ -39,6 +39,8 @@ final class McpInstructions {
                 guide calls the program's receipt. The %s tool loads one of the companion's skills, the %s tool writes \
                 down your plan, the %s tool keeps the companion's own memories (recall with no name lists them), and \
                 the %s tool reads the documentation of the Lua API.
+                - Progress persists your goal, phase, base/chest/furnace/mine coordinates, inventory highlights and next \
+                step so compaction or reconnection does not lose them; read, update or clear your checkpoint.
                 - What the built-in brain gets at the end of every request you get at the end of every program receipt \
                 and every get_events result: the companion's <runtime_state> (what it is doing, what it carries, its \
                 effects, what is around it), as it is at that moment.
