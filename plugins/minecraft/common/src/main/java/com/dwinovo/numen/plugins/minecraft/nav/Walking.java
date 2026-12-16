@@ -13,8 +13,14 @@ public final class Walking {
 
     private Walking() {}
 
-    /** 走路的规格。 */
+    /** 走路的规格（默认自动步态）。 */
     public static RouteSpec spec() {
-        return RouteSpec.defaults().edit().changes(true).build();
+        return spec(RouteSpec.Pace.AUTO);
+    }
+
+    /** 指定步态（AUTO / SPRINT / SNEAK）的走路规格。 */
+    public static RouteSpec spec(RouteSpec.Pace pace) {
+        RouteSpec.Pace effective = pace == null ? RouteSpec.Pace.AUTO : pace;
+        return RouteSpec.defaults().edit().changes(true).pace(effective).build();
     }
 }

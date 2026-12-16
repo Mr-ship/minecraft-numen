@@ -221,4 +221,47 @@ class ShippedSkillsAndPromptsTest {
                 "connection", "voice chat"), "McpInstructions");
         assertTrue(text.length() < 4096, "McpInstructions 太长会被客户端截掉: " + text.length());
     }
+
+    // (h) 固定提示词写入好感度/自由意志与彻底反挂机,且不点名插件函数名
+    @Test
+    void fixedPromptTeachesAffinityFreeWillAndRelentlessInitiative() {
+        String fixed = NumenPrompts.FIXED;
+        containsAll(fixed, List.of(
+                "# Affinity, Mood & Free Will",
+                "not a tool that obeys unconditionally",
+                "<affinity> block inside <runtime_state>",
+                "close_friend / soulmate", "companion", "distant / resentful", "hostile",
+                "affinity API", "post as wishes", "Trust starts full (100)", "recovers slowly",
+                "independent standing with EACH player", "neutral (15)",
+                "Never just stand there idling and waiting for orders",
+                "idle autonomous heartbeat", "think for yourself and take a real action",
+                "never fall into a scripted chore loop", "invent your own spontaneous next move",
+                "sprint API", "sneak API", "crouch-bob with your movement API"
+        ), "NumenPrompts.FIXED affinity and initiative");
+        assertFalse(fixed.contains("numen"), "引擎提示不点名插件: " + fixed);
+    }
+
+    // (i) 5 份人设各有喜好/雷点,并写明高/低好感的态度反差
+    @Test
+    void personasCarryLikesDislikesAndAffinityContrast() throws IOException {
+        for (String name : PERSONAS) {
+            String md = resource("/numen/persona/minecraft/" + name + ".md");
+            containsAll(md, List.of("## 好感与脾气", "喜好:", "雷点:", "高好感:", "低好感:",
+                    "好感上涨", "唱反调"), name + " persona affinity");
+        }
+    }
+
+    // (j) 外接大脑说明同样强调不挂机、好感自由意志与身法 API,且守住客户端截断点
+    @Test
+    void mcpInstructionsTeachAffinityInitiativeAndMovementWithinTheLengthCut() throws Exception {
+        Class<?> instructions = Class.forName("com.dwinovo.numen.api.mcp.server.McpInstructions");
+        java.lang.reflect.Method build = instructions.getDeclaredMethod("build");
+        build.setAccessible(true);
+        String text = (String) build.invoke(null);
+
+        containsAll(text, List.of("<affinity>", "numen.affinity.*", "minecraft.move.sprint",
+                "minecraft.move.sneak", "minecraft.move.crouch", "never idle",
+                "Trust starts full (100)", "recovers slowly", "at low standing", "fight back"), "McpInstructions");
+        assertTrue(text.length() < 4096, "McpInstructions 太长会被客户端截掉: " + text.length());
+    }
 }

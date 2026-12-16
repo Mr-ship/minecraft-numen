@@ -3,11 +3,13 @@ package com.dwinovo.numen.plugins.minecraft.task.move;
 import com.dwinovo.numen.api.task.Activity;
 import com.dwinovo.numen.plugins.minecraft.nav.Walked;
 import com.dwinovo.numen.plugins.minecraft.pathing.api.Travel;
+import com.dwinovo.numen.plugins.minecraft.pathing.spec.RouteSpec;
 import com.dwinovo.numen.api.sdk.ServerCall;
 import com.dwinovo.numen.api.task.TaskRecord;
 
 /**
- * {@code minecraft.move.walk}、{@code minecraft.move.fly}、{@code minecraft.move.glide} 与 {@code minecraft.move.away} 这件活的记录:走、创造飞行或滑翔({@link Travel})到哪儿({@link Arrival})。
+ * {@code minecraft.move.walk}、{@code minecraft.move.sprint}、{@code minecraft.move.sneak}、{@code minecraft.move.fly}、
+ * {@code minecraft.move.glide} 与 {@code minecraft.move.away} 这件活的记录:走、疾跑、潜行、创造飞行或滑翔({@link Travel})到哪儿({@link Arrival})。
  * 动手的活够不着时替自己走过去也用它({@link #errand}),那时只走路、不驾船。基础期限是 30 秒,出发后按路程再往后推(见 {@link MoveToCompanionTask})。
  */
 public final class MoveToTaskRecord extends TaskRecord<Walked> {
@@ -17,15 +19,22 @@ public final class MoveToTaskRecord extends TaskRecord<Walked> {
 
     /** 怎样算到了。 */
     public final Arrival arrival;
-    /** 怎么去:{@code move.walk}、{@code move.away}、替自己走过去是走,{@code move.fly} 是创造飞行,{@code move.glide} 是鞘翅滑翔。 */
+    /** 怎么去:{@code move.walk}、{@code move.sprint}、{@code move.sneak}、{@code move.away}、替自己走过去是走,{@code move.fly} 是创造飞行,{@code move.glide} 是鞘翅滑翔。 */
     public final Travel travel;
+    /** 地面步态：AUTO（默认）、SPRINT（积极疾跑）或 SNEAK（潜行蹲走）。 */
+    public final RouteSpec.Pace pace;
     /** 坐在船上可以驾船过去;不可以(动手的活替自己走路)就只走路,坐着任何载具都要先下来。 */
     public final boolean sailing;
 
     public MoveToTaskRecord(ServerCall source, Arrival arrival, Travel travel) {
+        this(source, arrival, travel, RouteSpec.Pace.AUTO);
+    }
+
+    public MoveToTaskRecord(ServerCall source, Arrival arrival, Travel travel, RouteSpec.Pace pace) {
         super(source, source.her().level().getGameTime() + BUDGET_TICKS);
         this.arrival = arrival;
         this.travel = travel;
+        this.pace = pace == null ? RouteSpec.Pace.AUTO : pace;
         this.sailing = true;
     }
 
@@ -33,6 +42,7 @@ public final class MoveToTaskRecord extends TaskRecord<Walked> {
         super(parent.getToolName(), parent.getToolCallId(), now + BUDGET_TICKS);
         this.arrival = arrival;
         this.travel = Travel.WALK;
+        this.pace = RouteSpec.Pace.AUTO;
         this.sailing = false;
     }
 

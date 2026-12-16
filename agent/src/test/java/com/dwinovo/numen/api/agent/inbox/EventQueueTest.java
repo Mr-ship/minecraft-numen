@@ -39,22 +39,24 @@ class EventQueueTest {
     void urgentDrainsAtAnyLevel() {
         EventQueue q = fresh();
         Queues.push(q, EventTypes.TASK_FINISHED, "<event>任务失败了</event>", T0, true);
-        assertTrue(q.ripeness(T0, EventQueue.MAX_LEVEL).ripe(), "档位拉到最沉默也拦不住急件");
+        assertTrue(q.ripeness(T0, EventQueue.MIN_LEVEL).ripe(), "档位拉到最沉默也拦不住急件");
     }
 
     @Test
     void enoughPilesUpDrains() {
-        assertFalse(withEvents(2, T0).ripeness(T0, 5).ripe(), "5 档要攒够 5 条");
-        assertTrue(withEvents(5, T0).ripeness(T0, 5).ripe());
-        assertTrue(withEvents(1, T0).ripeness(T0, 1).ripe(), "1 档一有动静就说");
+        assertFalse(withEvents(2, T0).ripeness(T0, 6).ripe(), "6 档要攒够 5 条");
+        assertTrue(withEvents(5, T0).ripeness(T0, 6).ripe());
+        assertTrue(withEvents(1, T0).ripeness(T0, EventQueue.MAX_LEVEL).ripe(), "10 档拉满一有动静就说");
+        assertFalse(withEvents(9, T0).ripeness(T0, EventQueue.MIN_LEVEL).ripe(), "1 档最安静要攒够 10 条");
+        assertTrue(withEvents(10, T0).ripeness(T0, EventQueue.MIN_LEVEL).ripe());
     }
 
     @Test
     void sittingTooLongDrainsBelowTheThreshold() {
-        // 少了这条,10 档就退化成永久沉默:攒不够 10 件的话那几条会一直躺着
+        // 少了这条,1 档最安静就退化成永久沉默:攒不够 10 件的话那几条会一直躺着
         EventQueue q = withEvents(3, T0);
-        assertFalse(q.ripeness(T0 + 60_000L, 10).ripe(), "才一分钟,再等等");
-        assertTrue(q.ripeness(T0 + EventQueue.maxWaitMsOf(10), 10).ripe(), "躺够了就得说");
+        assertFalse(q.ripeness(T0 + 60_000L, EventQueue.MIN_LEVEL).ripe(), "才一分钟,再等等");
+        assertTrue(q.ripeness(T0 + EventQueue.maxWaitMsOf(EventQueue.MIN_LEVEL), EventQueue.MIN_LEVEL).ripe(), "躺够了就得说");
     }
 
     @Test
@@ -67,13 +69,17 @@ class EventQueueTest {
 
     @Test
     void patienceGrowsWithTheLevel() {
-        long prev = -1;
+        assertEquals(EventQueue.MAX_LEVEL, EventQueue.DEFAULT_LEVEL, "出厂默认主动性拉满 10 档");
+        assertEquals(1, EventQueue.thresholdOf(EventQueue.MAX_LEVEL));
+        assertEquals(10, EventQueue.thresholdOf(EventQueue.MIN_LEVEL));
+        assertEquals(2_000L, EventQueue.maxWaitMsOf(EventQueue.MAX_LEVEL), "10 档拉满等待 2 秒");
+        long prev = Long.MAX_VALUE;
         for (int lv = EventQueue.MIN_LEVEL; lv <= EventQueue.MAX_LEVEL; lv++) {
             long wait = EventQueue.maxWaitMsOf(lv);
-            assertTrue(wait > prev, "档位越高越沉得住气,档位 " + lv + " 却是 " + wait);
+            assertTrue(wait < prev, "主动性越高等待越短,档位 " + lv + " 却是 " + wait);
             prev = wait;
         }
-        assertTrue(EventQueue.maxWaitMsOf(EventQueue.MAX_LEVEL) <= 60 * 60_000L, "再沉默也不超过一小时");
+        assertTrue(EventQueue.maxWaitMsOf(EventQueue.MIN_LEVEL) <= 60 * 60_000L, "再沉默也不超过一小时");
     }
 
     @Test
@@ -81,7 +87,8 @@ class EventQueueTest {
         // 档位来自配置文件,主人可以手改成任何数
         assertEquals(EventQueue.MIN_LEVEL, EventQueue.clampLevel(0));
         assertEquals(EventQueue.MAX_LEVEL, EventQueue.clampLevel(999));
-        assertEquals(EventQueue.MAX_LEVEL, EventQueue.thresholdOf(50), "越界也不能变成无限沉默");
+        assertEquals(1, EventQueue.thresholdOf(50), "越界到最高档按 10 档(1 条即唤醒)");
+        assertEquals(10, EventQueue.thresholdOf(0), "越界到最低档也不能变成无限沉默(最多 10 条)");
     }
 
     // ---- 急件叫醒 ----
@@ -415,11 +422,11 @@ class EventQueueTest {
     @Test
     void aNoticeSentCalmlyNeverRipensButRidesAlong() {
         EventQueue q = fresh();
-        int notices = EventQueue.thresholdOf(1) * 3;
+        int notices = EventQueue.thresholdOf(EventQueue.MAX_LEVEL) * 3;
         for (int i = 0; i < notices; i++) {
             assertFalse(Queues.push(q, EventTypes.REFLEX, "<event kind=\"reflex\">第" + i + "回</event>", T0, false));
         }
-        assertFalse(q.ripeness(T0 + EventQueue.maxWaitMsOf(1) * 10, 1).ripe());
+        assertFalse(q.ripeness(T0 + EventQueue.maxWaitMsOf(EventQueue.MAX_LEVEL) * 10, EventQueue.MAX_LEVEL).ripe());
         assertFalse(q.wantsAnswer());
 
         Queues.push(q, EventTypes.QUERY, "<query>在吗</query>", T0 + 1, false);
@@ -432,7 +439,7 @@ class EventQueueTest {
     void aNoticeSentUrgentWakesHer() {
         EventQueue q = fresh();
         assertTrue(Queues.push(q, EventTypes.REFLEX, "<event kind=\"reflex\">被封在水下了</event>", T0, true));
-        assertEquals(EventQueue.Ripeness.Why.URGENT, q.ripeness(T0, 1).why());
+        assertEquals(EventQueue.Ripeness.Why.URGENT, q.ripeness(T0, EventQueue.MIN_LEVEL).why());
         assertEquals(1, q.takeForCall(false).size());
     }
 
@@ -444,18 +451,18 @@ class EventQueueTest {
         EventQueue q = fresh();
         assertFalse(Queues.push(q, EventTypes.TALK, "<event kind=\"talk\">[阿岚] 我去东边</event>", T0, true),
                 "捎带的条目不可能是急件");
-        assertFalse(q.ripeness(T0, 1).ripe(), "主动性拉到最高也不该为一句旁听开一轮");
+        assertFalse(q.ripeness(T0, EventQueue.MAX_LEVEL).ripe(), "主动性拉到最高也不该为一句旁听开一轮");
     }
 
     /** 攒多少条、躺多久都不算数——熟度只数那些本来就该叫醒她的。 */
     @Test
     void overheardTalkNeverRipens() {
         EventQueue q = fresh();
-        for (int i = 0; i < EventQueue.thresholdOf(1) * 3; i++) {
+        for (int i = 0; i < EventQueue.thresholdOf(EventQueue.MIN_LEVEL) * 3; i++) {
             Queues.push(q, EventTypes.TALK, "<event kind=\"talk\">[阿岚] 第" + i + "句</event>", T0, false);
         }
-        assertFalse(q.ripeness(T0, 1).ripe(), "条数再多也不开轮");
-        assertFalse(q.ripeness(T0 + EventQueue.maxWaitMsOf(1) * 10, 1).ripe(), "躺再久也不开轮");
+        assertFalse(q.ripeness(T0, EventQueue.MAX_LEVEL).ripe(), "条数再多也不开轮");
+        assertFalse(q.ripeness(T0 + EventQueue.maxWaitMsOf(EventQueue.MIN_LEVEL) * 10, EventQueue.MAX_LEVEL).ripe(), "躺再久也不开轮");
     }
 
     /** 但别的事把她叫醒时,躺着的旁听跟着那一轮一起走——这就是它免费的原因。 */
@@ -463,10 +470,10 @@ class EventQueueTest {
     void overheardTalkRidesAlongOnSomeoneElsesWakeUp() {
         EventQueue q = fresh();
         Queues.push(q, EventTypes.TALK, "<event kind=\"talk\">[阿岚] 我去东边</event>", T0, false);
-        assertFalse(q.ripeness(T0, 1).ripe());
+        assertFalse(q.ripeness(T0, EventQueue.MAX_LEVEL).ripe());
 
         Queues.push(q, EventTypes.QUERY, "<query>回来吃饭</query>", T0 + 1, false);
-        assertTrue(q.ripeness(T0 + 1, 1).ripe(), "主人说话了,这一轮该开");
+        assertTrue(q.ripeness(T0 + 1, EventQueue.MAX_LEVEL).ripe(), "主人说话了,这一轮该开");
 
         List<String> out = EventQueue.render(q.takeForCall(false));
         assertTrue(String.join("\n", out).contains("[阿岚] 我去东边"), "旁听到的话要跟着这一轮进去");
@@ -499,7 +506,7 @@ class EventQueueTest {
         EventQueue q = fresh();
         Queues.push(q, EventTypes.TALK, "<event kind=\"talk\">[阿岚] 在吗</event>", T0, false);
         assertFalse(q.isEmpty());
-        assertFalse(q.ripeness(T0, 1).ripe());
+        assertFalse(q.ripeness(T0, EventQueue.MAX_LEVEL).ripe());
         assertFalse(q.hasWaking(), "它开不起一次 run");
     }
 
@@ -515,7 +522,7 @@ class EventQueueTest {
         assertFalse(Queues.push(q, EventTypes.COMPACT, "整理记忆", T0, true));
 
         assertFalse(q.hasUrgent());
-        assertFalse(q.ripeness(T0, EventQueue.MIN_LEVEL).ripe(), "控制命令不是开 run 的理由");
+        assertFalse(q.ripeness(T0, EventQueue.MAX_LEVEL).ripe(), "控制命令不是开 run 的理由");
         assertFalse(q.hasWaking());
         assertEquals(0, woken.get(), "外接大脑的长轮询不为它醒");
     }

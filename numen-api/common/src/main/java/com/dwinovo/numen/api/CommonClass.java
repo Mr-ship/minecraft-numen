@@ -43,8 +43,12 @@ public class CommonClass {
         com.dwinovo.numen.api.NumenPlugins.registerHost(numen -> {
             numen.on(com.dwinovo.numen.api.CompanionEvent.DEATH,
                     com.dwinovo.numen.api.task.CompanionTickDispatcher::clearActiveTask);
-            numen.on(com.dwinovo.numen.api.CompanionEvent.REMOVE,
-                    com.dwinovo.numen.api.task.CompanionTickDispatcher::onCompanionRemoved);
+            numen.on(com.dwinovo.numen.api.CompanionEvent.REMOVE, body -> {
+                com.dwinovo.numen.api.task.CompanionTickDispatcher.onCompanionRemoved(body);
+                com.dwinovo.numen.api.affinity.AffinityEvents.forget(body.getUUID());
+            });
+            numen.registerEventType(com.dwinovo.numen.api.affinity.AffinityEvents.EVENT_KIND, false);
+            numen.contributeBodyState(com.dwinovo.numen.api.affinity.AffinityEvents::bodyStateFragment);
         });
         // Numen API 自带姿态链的名册文书:提示词总览里的一行。
         com.dwinovo.numen.api.task.reflex.ReflexRegistry.register(
@@ -107,6 +111,8 @@ public class CommonClass {
             numen.api("permission", "What your owner lets you do to the world: read it, tighten it yourself, ask "
                     + "your owner to loosen it.", com.dwinovo.numen.api.permission.PermissionApi.class);
             numen.api("task", "The background task and your pending timers.", com.dwinovo.numen.api.task.TaskApi.class);
+            numen.api("affinity", "Your feelings toward your owner: affinity score (-100..100), mood, likes/dislikes, wishes you set and complete yourself, and your favor/grudge ledger.",
+                    com.dwinovo.numen.api.affinity.AffinityApi.class);
         });
     }
 }

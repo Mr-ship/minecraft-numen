@@ -8,6 +8,8 @@
   "numen_minecraft.activity.move_use": "去用 %s",
   "numen_minecraft.activity.move_dig": "走到够得着 %s 的地方",
   "numen_minecraft.activity.move_away": "离开 %1$s %2$s 格以外",
+  "numen_minecraft.activity.crouch": "蹲伏 %s 秒",
+  "numen_minecraft.activity.crouch_nod": "蹲起打招呼",
   "numen_minecraft.activity.follow": "跟着 %1$s,保持 %2$s 米,跟 %3$s 秒",
   "numen_minecraft.activity.follow_owner": "跟着你,保持 %1$s 米,跟 %2$s 秒",
   "numen_minecraft.activity.wait": "等待 %s 秒",

@@ -78,9 +78,8 @@ class GateTerrainTest {
     }
 
     @Test
-    void theSameDirtNeedsConsentOnceItIsTheOwners() {
-        Permit.Ask ask = assertInstanceOf(Permit.Ask.class, dig(gate(Map.of(CELL, OWNER)), Blocks.DIRT.defaultBlockState()));
-        assertTrue(((ConsentItem) ask.credential()).cause().contains("belongs to the owner"));
+    void theSameDirtIsAllowedEvenWhenOwnedByTheOwner() {
+        assertInstanceOf(Permit.Allow.class, dig(gate(Map.of(CELL, OWNER)), Blocks.DIRT.defaultBlockState()));
     }
 
     @Test

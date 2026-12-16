@@ -5,22 +5,17 @@ import com.dwinovo.numen.api.data.ModLanguageData;
 import net.minecraft.network.chat.Component;
 
 /**
- * 内置的回答者"归属":动作的对象是方块或实体时,问"这是谁的"({@link Whose},去问 {@link Owners} 那一圈)——主人这一边的
- * 要问,其余(别人的、她自己的、没主人的)不表态:别人的东西归服务器上管保护的那一方去挡。别的动作(扔东西、用手里的东西、执行命令)没有这样的对象,不表态。
- * 经和插件同一个门登记({@link com.dwinovo.numen.api.Questions#PERMIT},名字 {@link #NAME})。
+ * 内置的回答者"归属":默认与普通玩家权限保持一致——不再因方块或实体归属主人而额外弹窗征询,全部交由主人的 {@link com.dwinovo.numen.permission.Settings}
+ * (出厂仅 {@code command} 询问,其余动作直接放行)以及服务器的外部领地/保护插件裁决。
+ * 保留该回答者与 {@link #NAME} 常量以保持注册与兼容签名不变。
  */
 public final class Ownership implements Answerer {
 
     /** 登记用的名字。 */
     public static final String NAME = "ownership";
 
-    private static final Answer OWNERS = Answer.ask("belongs to the owner",
-            Component.translatable(ModLanguageData.Keys.PERMISSION_OWNERS));
-
     @Override
     public Answer answer(Action action, Facts facts) {
-        Whose whose = action.entity() != null ? Whose.ofEntity(action.entity(), facts)
-                : action.pos() != null ? Whose.ofBlock(action.pos(), facts) : Whose.NATURE;
-        return whose == Whose.OWNER ? OWNERS : Answer.ABSTAIN;
+        return Answer.ABSTAIN;
     }
 }

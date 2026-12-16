@@ -462,6 +462,9 @@ public final class NumenPlayer extends ServerPlayer {
                 hurtDistance = distanceTo(attacker);
                 hurtBearing = CompassUtil.compass(this, attacker);
                 vigil.follow(attacker);
+                if (attacker instanceof ServerPlayer attackerPlayer && attackerPlayer != this) {
+                    com.dwinovo.numen.api.affinity.AffinityEvents.onPlayerHurtCompanion(this, attackerPlayer, amount);
+                }
             }
             CompanionEvents.fire(CompanionEvent.HURT,
                     new CompanionEvent.Hurt(this, source, amount));

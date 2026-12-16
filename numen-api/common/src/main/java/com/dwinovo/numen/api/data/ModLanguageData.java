@@ -1528,7 +1528,7 @@ public final class ModLanguageData {
         adder.add(Keys.THEME_REDUCED_MOTION_ABOUT, "Changes land at once, without transitions");
         adder.add(Keys.THEME_TALK_HINT, "Quick-talk hint (shows the key when your crosshair is on a companion)");
         adder.add(Keys.THEME_INITIATIVE, "Initiative");
-        adder.add(Keys.THEME_INITIATIVE_HINT, "Low = hears of world changes sooner, spends more tokens; high = later, spends less");
+        adder.add(Keys.THEME_INITIATIVE_HINT, "High = hears of world changes sooner and acts more proactively (default 10); low = quieter, spends less");
         adder.add(Keys.VOICE_TEST_SENTENCE, "Hi, I'm your companion, and this is my voice.");
         adder.add(Keys.VOICE_FISH_REF_PLACEHOLDER, "fish.audio/m/… or a bare ID");
         adder.add(Keys.MCP_WAITING_BROWSER, "Waiting for browser authorization…");
@@ -2362,7 +2362,7 @@ public final class ModLanguageData {
         adder.add(Keys.THEME_REDUCED_MOTION_ABOUT, "界面的变化直接到位,不走过渡");
         adder.add(Keys.THEME_TALK_HINT, "快捷对话提醒(准星指着同伴时提示按键)");
         adder.add(Keys.THEME_INITIATIVE, "主动性");
-        adder.add(Keys.THEME_INITIATIVE_HINT, "小 = 世界变化知道得及时,更费 token;大 = 知道得晚,更省");
+        adder.add(Keys.THEME_INITIATIVE_HINT, "高 = 主动性越强,感知世界变化与自主行动越快(默认 10 拉满);低 = 更安静省 token");
         adder.add(Keys.VOICE_TEST_SENTENCE, "你好,我是你的同伴,这是我的声音。");
         adder.add(Keys.VOICE_FISH_REF_PLACEHOLDER, "fish.audio/m/… 或纯 ID");
         adder.add(Keys.MCP_WAITING_BROWSER, "等待浏览器授权…");

@@ -202,6 +202,8 @@ public final class NumenContent {
 
     private static void registerTaskRunners() {
         TaskFactory.register(MoveToTaskRecord.class, (p, r) -> new MoveToCompanionTask(p, r));
+        TaskFactory.register(com.dwinovo.numen.plugins.minecraft.task.move.CrouchTaskRecord.class,
+                (p, r) -> new com.dwinovo.numen.plugins.minecraft.task.move.CrouchCompanionTask(p, r));
         TaskFactory.register(com.dwinovo.numen.plugins.minecraft.task.move.FollowTaskRecord.class,
                 (p, r) -> new com.dwinovo.numen.plugins.minecraft.task.move.FollowCompanionTask(p, r));
         TaskFactory.register(DigTaskRecord.class, (p, r) -> new DigCompanionTask(p, r));

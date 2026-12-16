@@ -17,6 +17,7 @@ import com.dwinovo.numen.plugins.minecraft.pathing.search.Goal;
 import com.dwinovo.numen.plugins.minecraft.pathing.search.Goals;
 import com.dwinovo.numen.plugins.minecraft.pathing.search.Route;
 import com.dwinovo.numen.plugins.minecraft.pathing.spec.RouteSpec;
+import com.dwinovo.numen.api.entity.Controls;
 import com.dwinovo.numen.api.entity.NumenPlayer;
 import com.dwinovo.numen.api.task.Preparation;
 import com.dwinovo.numen.api.task.TaskState;
@@ -66,6 +67,9 @@ public final class FollowCompanionTask extends AbstractCompanionTask<FollowTaskR
     /** 他挪出上次的落脚点这么远(格)才把新目标交给在走的这一趟。 */
     private static final double RETARGET_DISTANCE = 2.0;
 
+    /** AUTO 步态下与目标超过该直线距离（格）时自动切换积极疾跑，追随主人不再慢吞吞掉队。 */
+    private static final double AUTO_SPRINT_DISTANCE_SQR = 4.5 * 4.5;
+
     /** 受理之前的准备规划到的那条路:第一趟照它走;没有、或已经用过为 null。 */
     private Route seed;
     /** 到点的那一刻(游戏刻);开工之前是 -1。 */
@@ -73,10 +77,19 @@ public final class FollowCompanionTask extends AbstractCompanionTask<FollowTaskR
 
     /** 贴住他:到位带与起步带每刻按他此刻的落脚点交给它。第一趟照受理之前规划好的那条走。 */
     private final Pursuit pursuit = new Pursuit(() -> Feet.of(player), lane((goal, toward) -> {
-        Trip trip = Trip.prepared(player, goal, Walking.spec(), seed, toward);
+        Trip trip = Trip.prepared(player, goal, followSpec(toward), seed, toward);
         seed = null;
         return trip;
     }));
+
+    private RouteSpec followSpec(BlockPos toward) {
+        RouteSpec.Pace effective = r.pace;
+        if (effective == RouteSpec.Pace.AUTO && toward != null
+                && player.blockPosition().distSqr(toward) > AUTO_SPRINT_DISTANCE_SQR) {
+            effective = RouteSpec.Pace.SPRINT;
+        }
+        return Walking.spec(effective);
+    }
 
     public FollowCompanionTask(NumenPlayer player, FollowTaskRecord record) {
         super(player, record);
@@ -116,7 +129,7 @@ public final class FollowCompanionTask extends AbstractCompanionTask<FollowTaskR
             return Preparation.READY;
         }
         BlockPos anchor = anchor(target);
-        RouteSpec spec = Walking.spec();
+        RouteSpec spec = followSpec(anchor);
         Survey survey = Survey.of(player, List.of(new Survey.Leg(goal(anchor), spec)), ThrowawayBlocks.factory());
         return new Preparation() {
             @Override
@@ -232,6 +245,14 @@ public final class FollowCompanionTask extends AbstractCompanionTask<FollowTaskR
         Entity target = target(player);
         double left = target == null ? 0 : Math.max(0, player.position().distanceTo(target.position()) - r.keepWithin);
         return walked(player.position(), Math.round(left * 10.0) / 10.0);
+    }
+
+    @Override
+    protected void cleanup() {
+        super.cleanup();
+        if (r.pace == RouteSpec.Pace.SNEAK) {
+            player.controls().release(Controls.Key.SNEAK);
+        }
     }
 
     @Override

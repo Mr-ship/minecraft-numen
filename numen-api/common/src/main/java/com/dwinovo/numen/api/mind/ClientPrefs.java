@@ -15,12 +15,16 @@ import java.util.TreeMap;
 import java.util.TreeSet;
 
 /**
- * 主人在这台电脑上的偏好({@code prefs.json}):主动性档位——低 = 世界变化知道得及时、更费 token,高 = 知道得晚、更省——他名下所有同伴共用;
+ * 主人在这台电脑上的偏好({@code prefs.json}):主动性档位——高 = 主动性拉满、世界变化知道得及时(默认 10),低 = 更安静省 token——他名下所有同伴共用;
  * 以及各库条目的开关({@link Switches}):他关掉的条目记在这里,关与不关是他自己的事。
+ *
+ * <p>版本 1 → 版本 2 升级:旧版把主动性写反了(1 最快、10 最慢),读取旧版文件时自动翻转为 {@code 11 - old},让老玩家原本为了拉满调的 1 无缝变成 10。
  *
  * <p>线程:任何线程;改动在同一把锁里。
  */
 public final class ClientPrefs implements Switches {
+
+    private static final JsonDoc.Format FORMAT = JsonDoc.Format.of(2).upgrade(1, ClientPrefs::upgradeV1ToV2);
 
     private final JsonDoc doc;
     private int initiative = EventQueue.DEFAULT_LEVEL;
@@ -28,7 +32,7 @@ public final class ClientPrefs implements Switches {
     private final Map<String, Set<String>> disabled = new TreeMap<>();
 
     public ClientPrefs(Home home) {
-        this.doc = new JsonDoc(home.file("prefs.json"), JsonDoc.Format.of(1), home.io());
+        this.doc = new JsonDoc(home.file("prefs.json"), FORMAT, home.io());
         try {
             doc.read().ifPresent(o -> {
                 if (o.has("initiative")) {
@@ -43,6 +47,17 @@ public final class ClientPrefs implements Switches {
             Constants.LOG.warn("[numen-prefs] {} cannot be read, using defaults: {}", doc.file().getFileName(),
                     unreadable.toString());
         }
+    }
+
+    /** v1(小=快,大=慢) → v2(大=快,小=慢)自动翻转。 */
+    private static JsonObject upgradeV1ToV2(JsonObject doc) {
+        JsonObject next = doc.deepCopy();
+        if (next.has("initiative")) {
+            int old = EventQueue.clampLevel(next.get("initiative").getAsInt());
+            int flipped = (EventQueue.MAX_LEVEL + EventQueue.MIN_LEVEL) - old;
+            next.addProperty("initiative", flipped);
+        }
+        return next;
     }
 
     /** 主动性档位,1 到 10。 */

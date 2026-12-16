@@ -268,7 +268,7 @@ public abstract class LoopHarness {
     public static final class FakeHost implements HostPort {
         public long now = T0;
         public long dayTime;
-        public int level = 3;
+        public int level = 8; // 8 档阈值 = 3 条（10 档拉满为 1 条即唤醒）
         public boolean external;
         public boolean away;
         public String preamble = "";

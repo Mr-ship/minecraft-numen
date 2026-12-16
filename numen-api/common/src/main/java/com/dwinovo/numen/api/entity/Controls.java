@@ -8,6 +8,7 @@ import net.minecraft.server.level.ServerPlayer;
 import net.minecraft.network.protocol.game.ServerboundPlayerCommandPacket;
 import net.minecraft.world.effect.MobEffects;
 import net.minecraft.world.entity.EquipmentSlot;
+import net.minecraft.world.entity.Pose;
 import net.minecraft.world.entity.player.Abilities;
 import net.minecraft.world.item.ElytraItem;
 import net.minecraft.world.item.Items;
@@ -131,9 +132,12 @@ public final class Controls {
         jumpedBefore = held(Key.JUMP);
         push(body);
         pushOutOfBlocks(body);
+        boolean sneaking = held(Key.SNEAK);
+        body.setShiftKeyDown(sneaking);
+        syncCrouchPose(body, sneaking);
         float forward = axis(Key.FORWARD, Key.BACK);
         float left = axis(Key.LEFT, Key.RIGHT);
-        if (body.isCrouching() || body.isVisuallyCrawling()) {
+        if (sneaking || body.isCrouching() || body.isVisuallyCrawling()) {
             float slow = BodyCompat.sneakFactor(body);
             forward *= slow;
             left *= slow;
@@ -145,13 +149,12 @@ public final class Controls {
         body.zza = forward;
         body.xxa = left;
         body.setJumping(held(Key.JUMP));
-        body.setShiftKeyDown(held(Key.SNEAK));
         sprint(body, forward);
         boolean toggled = toggleFlight(body, pressed);
         if (pressed && !toggled) {
             unfurl(body);
         }
-        if (body.isInWater() && held(Key.SNEAK) && body.isAffectedByFluids()) {
+        if (body.isInWater() && sneaking && body.isAffectedByFluids()) {
             body.setDeltaMovement(body.getDeltaMovement().add(0, SINK, 0));
         }
         if (body.getAbilities().flying) {
@@ -159,6 +162,28 @@ public final class Controls {
         }
         if (doubleTap > 0) {
             doubleTap--;
+        }
+    }
+
+    /**
+     * 立即同步下蹲姿态：假玩家没有客户端本地预测，只设 {@code setShiftKeyDown} 要等下一刻原版 {@code Player.tick()}
+     * 才切换 {@link Pose#CROUCHING}，容易被其他渲染/战斗模组（如 Epic Fight）错过短蹲或延迟一帧。
+     * 松开时仅在站立碰撞箱无顶撞（非 1.5 格低矮通道）才切回 {@link Pose#STANDING}。
+     */
+    private static void syncCrouchPose(ServerPlayer body, boolean sneaking) {
+        if (body.getAbilities().flying || body.isSwimming() || body.isPassenger()
+                || body.isSleeping() || body.isFallFlying()) {
+            return;
+        }
+        if (sneaking) {
+            if (body.getPose() != Pose.CROUCHING) {
+                body.setPose(Pose.CROUCHING);
+            }
+        } else if (body.getPose() == Pose.CROUCHING) {
+            AABB standing = body.getDimensions(Pose.STANDING).makeBoundingBox(body.position());
+            if (body.level().noCollision(body, standing)) {
+                body.setPose(Pose.STANDING);
+            }
         }
     }
 
@@ -256,8 +281,14 @@ public final class Controls {
         return p == n ? 0 : p ? 1 : -1;
     }
 
-    /** 原版客户端的开跑与停跑。 */
+    /** 原版客户端的开跑与停跑：潜行时绝不疾跑，避免蹲跑状态冲突。 */
     private void sprint(ServerPlayer body, float forward) {
+        if (held(Key.SNEAK)) {
+            if (body.isSprinting()) {
+                body.setSprinting(false);
+            }
+            return;
+        }
         boolean forwardImpulse = forward > 1.0E-5F;
         boolean fed = body.getFoodData().getFoodLevel() > 6 || body.getAbilities().mayfly;
         if (!body.isSprinting()) {
@@ -271,7 +302,7 @@ public final class Controls {
         }
         boolean spent = !forwardImpulse || !fed;
         boolean stop = body.isSwimming()
-                ? !body.onGround() && !held(Key.SNEAK) && spent || !body.isInWater()
+                ? !body.onGround() && spent || !body.isInWater()
                 : spent || body.horizontalCollision && !body.minorHorizontalCollision
                         || body.isInWater() && !body.isUnderWater();
         if (stop || !held(Key.SPRINT)) {

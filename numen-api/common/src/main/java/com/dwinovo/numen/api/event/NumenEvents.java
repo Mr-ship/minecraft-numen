@@ -177,11 +177,10 @@ public final class NumenEvents {
     }
 
     /**
-     * 同伴彻底闲置一段时间且周围安全时的温和环境观察提醒（非急件，随主动性或外脑拉取送达）。
-     * 让同伴有机会按人设主动找点小事做（补火把、整理箱子、巡逻或搭一句活人话），不再无限发呆。
+     * 同伴闲置达到自主阈值时的主动思考唤醒（急件，确保内置与外接大脑及时行动、绝不傻站挂机）。
      */
     public static void idleMoment(NumenPlayer companion, String observation) {
-        emit(companion, EventTypes.TIMER, Map.of("kind", "idle_autonomy"), observation, false);
+        emit(companion, EventTypes.TIMER, Map.of("kind", "idle_autonomy"), observation, true);
     }
 
     /**
@@ -219,6 +218,9 @@ public final class NumenEvents {
             }
         }
         emit(companion, EventTypes.GONE, attrs, text, false);
+        if (removal == Entity.RemovalReason.KILLED) {
+            com.dwinovo.numen.api.affinity.AffinityEvents.onOwnerKilledNearbyHostile(companion, entity, killer);
+        }
     }
 
     /** 伤害量的写法:整数不带小数点,小数原样。 */

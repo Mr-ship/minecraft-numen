@@ -6,7 +6,7 @@ package com.dwinovo.numen.permission;
  */
 public enum Verb {
     BREAK("break", true, Tier.ALLOW), PLACE("place", true, Tier.ALLOW), USE_BLOCK("use_block", true, Tier.ALLOW),
-    ATTACK("attack", false, Tier.ALLOW), USE_ENTITY("use_entity", false, Tier.ALLOW), DROP("drop", false, Tier.ASK),
+    ATTACK("attack", false, Tier.ALLOW), USE_ENTITY("use_entity", false, Tier.ALLOW), DROP("drop", false, Tier.ALLOW),
     USE_ITEM("use_item", false, Tier.ALLOW), COMMAND("command", false, Tier.ASK);
 
     private final String word;

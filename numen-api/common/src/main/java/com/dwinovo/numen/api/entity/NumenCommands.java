@@ -167,6 +167,7 @@ public final class NumenCommands {
                 .executes(ctx -> clientAction(ctx, ClientUiActionPayload.Action.OPEN_SETTINGS)));
         graft(dispatcher, Commands.literal("debug").executes(NumenCommands::toggleDebugText));
         graft(dispatcher, tokenCommand());
+        graft(dispatcher, affinityCommand());
         graft(dispatcher, Commands.literal("drive").requires(source -> com.dwinovo.numen.api.platform.Services.permissions().isGameMaster(source))
                 .then(Commands.argument("companion", StringArgumentType.string())
                         .suggests((ctx, builder) -> SharedSuggestionProvider.suggest(companionsHere(ctx.getSource())
@@ -333,6 +334,173 @@ public final class NumenCommands {
     private static int tokenOrder(CommandContext<CommandSourceStack> ctx, TokenOrderPayload.Order order)
             throws CommandSyntaxException {
         NumenNetwork.sendToPlayer(ctx.getSource().getPlayerOrException(), new TokenOrderPayload(order));
+        return 1;
+    }
+
+    // ==================== 多人独立好感度与心愿面板命令 ====================
+
+    private static LiteralArgumentBuilder<CommandSourceStack> affinityCommand() {
+        return Commands.literal("affinity")
+                .then(Commands.argument("companion", StringArgumentType.string())
+                        .suggests((ctx, builder) -> SharedSuggestionProvider.suggest(
+                                companionsHere(ctx.getSource())
+                                        .map(body -> StringArgumentType.escapeIfRequired(body.getName().getString())),
+                                builder))
+                        .executes(ctx -> showAffinity(ctx, null))
+                        .then(Commands.literal("player")
+                                .then(Commands.argument("targetPlayer", StringArgumentType.string())
+                                        .suggests((ctx, builder) -> SharedSuggestionProvider.suggest(
+                                                onlineRealPlayers(ctx.getSource()), builder))
+                                        .executes(ctx -> showAffinity(ctx, StringArgumentType.getString(ctx, "targetPlayer")))))
+                        .then(Commands.literal("set")
+                                .requires(source -> com.dwinovo.numen.api.platform.Services.permissions().isGameMaster(source))
+                                .then(Commands.argument("score", IntegerArgumentType.integer(
+                                        com.dwinovo.numen.api.affinity.CompanionAffinity.MIN_SCORE,
+                                        com.dwinovo.numen.api.affinity.CompanionAffinity.MAX_SCORE))
+                                        .executes(ctx -> setAffinity(ctx, null)))
+                                .then(Commands.argument("targetPlayer", StringArgumentType.string())
+                                        .suggests((ctx, builder) -> SharedSuggestionProvider.suggest(
+                                                onlineRealPlayers(ctx.getSource()), builder))
+                                        .then(Commands.argument("score", IntegerArgumentType.integer(
+                                                com.dwinovo.numen.api.affinity.CompanionAffinity.MIN_SCORE,
+                                                com.dwinovo.numen.api.affinity.CompanionAffinity.MAX_SCORE))
+                                                .executes(ctx -> setAffinity(ctx, StringArgumentType.getString(ctx, "targetPlayer")))))));
+    }
+
+    private static java.util.stream.Stream<String> onlineRealPlayers(CommandSourceStack source) {
+        return source.getServer().getPlayerList().getPlayers().stream()
+                .filter(p -> !(p instanceof NumenPlayer))
+                .map(p -> StringArgumentType.escapeIfRequired(p.getGameProfile().getName()));
+    }
+
+    private static NumenPlayer resolveOnlineCompanion(CommandContext<CommandSourceStack> ctx) {
+        CommandSourceStack caller = ctx.getSource();
+        String name = StringArgumentType.getString(ctx, "companion");
+        List<NumenPlayer> pool = companionsHere(caller).toList();
+        List<NumenPlayer> exact = pool.stream().filter(b -> b.getName().getString().equals(name)).toList();
+        List<NumenPlayer> matched = !exact.isEmpty() ? exact
+                : pool.stream().filter(b -> b.getName().getString().equalsIgnoreCase(name)).toList();
+        if (matched.size() != 1) {
+            caller.sendFailure(matched.isEmpty() ? Component.translatable(Keys.COMMAND_NO_COMPANION_HERE, name)
+                    : Component.translatable(Keys.COMMAND_SEVERAL_NAMED, matched.size(), name));
+            return null;
+        }
+        return matched.get(0);
+    }
+
+    private record PlayerTarget(UUID uuid, String name, boolean isOwner) {}
+
+    private static PlayerTarget resolveAffinityTarget(CommandSourceStack source, NumenPlayer her, String targetName) {
+        if (targetName == null || targetName.isBlank()) {
+            ServerPlayer caller = source.getPlayer();
+            if (caller != null) {
+                return new PlayerTarget(caller.getUUID(), caller.getGameProfile().getName(),
+                        her.isOwnedByPlayer(caller.getUUID()));
+            }
+            UUID ownerId = her.getOwnerUuid();
+            if (ownerId != null) {
+                return new PlayerTarget(ownerId, !her.ownerName().isBlank() ? her.ownerName() : "主人", true);
+            }
+            return null;
+        }
+        for (ServerPlayer p : source.getServer().getPlayerList().getPlayers()) {
+            if (p instanceof NumenPlayer) continue;
+            if (p.getGameProfile().getName().equalsIgnoreCase(targetName)) {
+                return new PlayerTarget(p.getUUID(), p.getGameProfile().getName(), her.isOwnedByPlayer(p.getUUID()));
+            }
+        }
+        var store = com.dwinovo.numen.api.affinity.AffinitySavedData.get(source.getServer());
+        for (var entry : store.playersOf(her.getUUID()).entrySet()) {
+            if (entry.getValue().playerName().equalsIgnoreCase(targetName)) {
+                return new PlayerTarget(entry.getKey(), entry.getValue().playerName(),
+                        her.isOwnedByPlayer(entry.getKey()));
+            }
+        }
+        source.sendFailure(Component.literal("找不到玩家：" + targetName));
+        return null;
+    }
+
+    private static int showAffinity(CommandContext<CommandSourceStack> ctx, String targetName) {
+        NumenPlayer her = resolveOnlineCompanion(ctx);
+        if (her == null) return 0;
+        CommandSourceStack source = ctx.getSource();
+        boolean canViewOthers = com.dwinovo.numen.api.platform.Services.permissions().isGameMaster(source)
+                || (source.getPlayer() != null && her.isOwnedByPlayer(source.getPlayer().getUUID()));
+        if (targetName != null && !targetName.isBlank() && !canViewOthers) {
+            source.sendFailure(Component.literal("只有同伴的主人或管理员可以查看其他玩家的好感度。"));
+            return 0;
+        }
+        PlayerTarget target = resolveAffinityTarget(source, her, targetName);
+        if (target == null) return 0;
+
+        var data = com.dwinovo.numen.api.affinity.AffinitySavedData.of(her, target.uuid(), target.name());
+        var tier = data.tier();
+        String who = her.getName().getString();
+        String roleTag = target.isOwner() ? "（主人）" : "（联机玩家）";
+        int filled = Math.max(0, Math.min(10, (data.score() + 100) * 10 / 200));
+        String bar = "█".repeat(filled) + "░".repeat(10 - filled);
+        var msg = Component.literal("=== " + who + " 对 " + target.name() + roleTag + " 的好感度 ===\n")
+                .withStyle(net.minecraft.ChatFormatting.GOLD)
+                .append(Component.literal("好感度：").withStyle(net.minecraft.ChatFormatting.GRAY))
+                .append(Component.literal("[" + bar + "] " + data.score() + "/100 (" + tier.zhLabel() + ")")
+                        .withStyle(tier.color()))
+                .append(Component.literal("  心情：" + data.mood()).withStyle(net.minecraft.ChatFormatting.AQUA));
+        if (!data.wishes().isEmpty()) {
+            StringBuilder wb = new StringBuilder("\n当前心愿：");
+            for (int i = 0; i < data.wishes().size(); i++) {
+                var w = data.wishes().get(i);
+                if (i > 0) wb.append("；");
+                wb.append("[").append(w.id()).append("] ").append(w.title());
+            }
+            msg = msg.append(Component.literal(wb.toString()).withStyle(net.minecraft.ChatFormatting.YELLOW));
+        }
+        if (!data.likes().isEmpty() || !data.dislikes().isEmpty()) {
+            String likes = data.likes().isEmpty() ? "未定" : String.join("、", data.likes());
+            String dislikes = data.dislikes().isEmpty() ? "未定" : String.join("、", data.dislikes());
+            msg = msg.append(Component.literal("\n喜好：" + likes + "  雷点：" + dislikes)
+                    .withStyle(net.minecraft.ChatFormatting.GRAY));
+        }
+        if (!data.ledger().isEmpty()) {
+            StringBuilder lb = new StringBuilder("\n最近小账本：");
+            int from = Math.max(0, data.ledger().size() - 4);
+            for (int i = from; i < data.ledger().size(); i++) {
+                var e = data.ledger().get(i);
+                lb.append("\n  ").append(e.delta() > 0 ? "+" : "").append(e.delta()).append(" ").append(e.reason());
+            }
+            msg = msg.append(Component.literal(lb.toString()).withStyle(net.minecraft.ChatFormatting.WHITE));
+        }
+        if (canViewOthers && (targetName == null || targetName.isBlank())) {
+            var known = com.dwinovo.numen.api.affinity.AffinitySavedData.knownOf(her);
+            StringBuilder others = new StringBuilder();
+            for (var entry : known.entrySet()) {
+                if (entry.getKey().equals(target.uuid())) continue;
+                var oa = entry.getValue();
+                if (!others.isEmpty()) others.append(" | ");
+                String pname = !oa.playerName().isEmpty() ? oa.playerName() : entry.getKey().toString().substring(0, 8);
+                others.append(pname).append(':').append(oa.score()).append('(').append(oa.tier().zhLabel()).append(')');
+            }
+            if (!others.isEmpty()) {
+                msg = msg.append(Component.literal("\n其他玩家好感：" + others).withStyle(net.minecraft.ChatFormatting.DARK_AQUA));
+            }
+        }
+        Component out = msg;
+        source.sendSuccess(() -> out, false);
+        return 1;
+    }
+
+    private static int setAffinity(CommandContext<CommandSourceStack> ctx, String targetName) {
+        NumenPlayer her = resolveOnlineCompanion(ctx);
+        if (her == null) return 0;
+        PlayerTarget target = resolveAffinityTarget(ctx.getSource(), her, targetName);
+        if (target == null) return 0;
+        int score = IntegerArgumentType.getInteger(ctx, "score");
+        var store = com.dwinovo.numen.api.affinity.AffinitySavedData.get(her.getServer());
+        var data = store.forCompanionPlayer(her.getUUID(), target.uuid(), target.isOwner(), target.name());
+        var adj = data.setScore(score, "指令调整", her.getServer().overworld().getDayTime());
+        store.markChanged();
+        ctx.getSource().sendSuccess(() -> Component.literal("已将 " + her.getName().getString()
+                + " 对 " + target.name() + " 的好感度设为 " + adj.afterScore()
+                + "（" + adj.afterTier().zhLabel() + "）"), false);
         return 1;
     }
 }

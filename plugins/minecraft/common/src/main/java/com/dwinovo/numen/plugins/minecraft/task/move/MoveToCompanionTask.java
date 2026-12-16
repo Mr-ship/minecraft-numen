@@ -18,6 +18,7 @@ import com.dwinovo.numen.plugins.minecraft.nav.Walking;
 import com.dwinovo.numen.plugins.minecraft.pathing.api.Travel;
 import com.dwinovo.numen.plugins.minecraft.pathing.drive.Admission;
 import com.dwinovo.numen.plugins.minecraft.pathing.drive.Lack;
+import com.dwinovo.numen.plugins.minecraft.pathing.spec.RouteSpec;
 import com.dwinovo.numen.plugins.minecraft.task.base.AbstractCompanionTask;
 import com.dwinovo.numen.plugins.minecraft.task.base.Precondition;
 
@@ -145,7 +146,7 @@ public final class MoveToCompanionTask extends AbstractCompanionTask<MoveToTaskR
             sail();
             return;
         }
-        nav = Trip.to(player, destination.goal(), Walking.spec(), destination.toward());
+        nav = Trip.to(player, destination.goal(), Walking.spec(r.pace), destination.toward());
         if (r.travel != Travel.WALK) {
             nav.travelling(r.travel, admission);
         }
@@ -349,6 +350,9 @@ public final class MoveToCompanionTask extends AbstractCompanionTask<MoveToTaskR
         if (boat != null) {
             boat.stop();   // 中途被取消/让位:收桨,别让船带着按下的前进键漂走
             boat = null;
+        }
+        if (r.pace == RouteSpec.Pace.SNEAK) {
+            player.controls().release(Controls.Key.SNEAK);
         }
     }
 }

@@ -113,7 +113,7 @@ class GateTest {
     // ==================== 归属 ====================
 
     @Test
-    void ownershipAsksForTheOwnersAndLeavesTheRestToTheTier() {
+    void ownershipAbstainsSoCompanionsMatchRegularPlayerPermissions() {
         FakeWorld world = new FakeWorld().set(POS, Blocks.STONE.defaultBlockState());
         Map<BlockPos, UUID> cells = new HashMap<>();
         Gate gate = gate(Settings.FACTORY, cells);
@@ -124,24 +124,21 @@ class GateTest {
         assertTrue(gate.judge(dig(world, POS), world).allowed(), "别人的,归属不表态,看档");
 
         cells.put(POS, OWNER_ID);
-        Verdict mine = gate.judge(dig(world, POS), world);
-        assertEquals(Tier.ASK, mine.tier());
-        assertEquals("belongs to the owner", mine.cause());
-        assertEquals("belongs to the owner: needs the owner's consent", mine.reason());
+        assertTrue(gate.judge(dig(world, POS), world).allowed(), "主人的方块与实体也与普通玩家一致,交由 Settings/外挂保护插件决定");
 
         cells.put(POS, SISTER_ID);
-        assertEquals(Tier.ASK, gate.judge(dig(world, POS), world).tier(), "主人名下别的同伴的算主人这一边");
+        assertTrue(gate.judge(dig(world, POS), world).allowed());
 
         cells.put(POS, HER_ID);
-        assertTrue(gate.judge(dig(world, POS), world).allowed(), "她自己的不表态");
+        assertTrue(gate.judge(dig(world, POS), world).allowed());
     }
 
     @Test
-    void ownershipLooksAtTheBlockPlacedIntoToo() {
+    void ownershipAbstainsOnPlacedBlocksToo() {
         FakeWorld world = new FakeWorld();
         Gate gate = gate(Settings.FACTORY, Map.of(POS, OWNER_ID));
         Verdict verdict = gate.judge(Action.place(POS, world.getBlockState(POS), Items.DIRT), world);
-        assertEquals(Tier.ASK, verdict.tier());
+        assertTrue(verdict.allowed());
     }
 
     // ==================== 合并 ====================
@@ -170,7 +167,8 @@ class GateTest {
     @Test
     void anAllowBeatsAnAskTierButNotADenyTierAndWithNobodyTalkingTheTierDecides() {
         FakeWorld world = new FakeWorld().set(POS, Blocks.STONE.defaultBlockState());
-        assertTrue(gateWith(Settings.FACTORY, Map.of("yes", SAYS_YES)).judge(Action.drop(Items.DIAMOND, 1), world).allowed(),
+        Settings dropAsksSettings = new Edit.SetTier(Verb.DROP, Tier.ASK).applyTo(Settings.FACTORY);
+        assertTrue(gateWith(dropAsksSettings, Map.of("yes", SAYS_YES)).judge(Action.drop(Items.DIAMOND, 1), world).allowed(),
                 "档位是问时,回答者的许算数");
 
         Settings observe = Settings.FACTORY.with(Preset.OBSERVE);
@@ -179,11 +177,10 @@ class GateTest {
         assertEquals(Merge.Step.TIER, denied.step());
         assertEquals("the owner's setting for break is deny", denied.cause());
 
-        Verdict dropAsks = gateWith(Settings.FACTORY, Map.<String, Answerer>of())
+        Verdict dropAllowed = gateWith(Settings.FACTORY, Map.<String, Answerer>of())
                 .judge(Action.drop(Items.DIAMOND, 1), world);
-        assertEquals(Tier.ASK, dropAsks.tier(), "扔东西出厂是问");
-        Settings dropAllowed = new Edit.SetTier(Verb.DROP, Tier.ALLOW).applyTo(Settings.FACTORY);
-        assertTrue(gateWith(dropAllowed, Map.<String, Answerer>of()).judge(Action.drop(Items.DIAMOND, 1), world).allowed());
+        assertTrue(dropAllowed.allowed(), "扔东西出厂直接放行,与真玩家一致");
+        assertEquals(Tier.ASK, gateWith(dropAsksSettings, Map.<String, Answerer>of()).judge(Action.drop(Items.DIAMOND, 1), world).tier());
     }
 
     @Test
@@ -232,12 +229,12 @@ class GateTest {
     @Test
     void theConsentItemRemembersTheNameTheVerbWouldList() {
         FakeWorld world = new FakeWorld().set(POS, Blocks.STONE.defaultBlockState());
-        Gate gate = gate(Settings.FACTORY, Map.of(POS, OWNER_ID));
+        Gate gate = gateWith(Settings.FACTORY, Map.of("hunch", SAYS_ASK));
         Action action = dig(world, POS);
         ConsentItem item = gate.consentItem(action, gate.judge(action, world));
 
         assertEquals(new Settings.Entry(Verb.BREAK, "minecraft:stone"), item.remembering());
-        assertEquals("break 1 stone (3,64,3): belongs to the owner", ConsentItem.listingText(List.of(item)));
+        assertEquals("break 1 stone (3,64,3): a hunch", ConsentItem.listingText(List.of(item)));
         assertEquals(List.of("break minecraft:stone"), ConsentItem.rememberedRows(List.of(item)));
     }
 
@@ -245,17 +242,18 @@ class GateTest {
     void aGrantCoversTheSameVerbAndNameButNeverAnAnswerersNo() {
         FakeWorld world = new FakeWorld().set(POS, Blocks.STONE.defaultBlockState())
                 .set(POS.east(), Blocks.STONE.defaultBlockState()).set(POS.west(), Blocks.DIRT.defaultBlockState());
-        Map<BlockPos, UUID> cells = new HashMap<>(Map.of(POS, OWNER_ID, POS.east(), OWNER_ID, POS.west(), OWNER_ID));
-        Gate asking = gate(Settings.FACTORY, cells);
+        Map<String, Answerer> askAll = new LinkedHashMap<>(com.dwinovo.numen.api.Questions.PERMIT.answerers());
+        askAll.put("hunch", SAYS_ASK);
+        Gate asking = new Gate(HER, Settings.FACTORY, Owners.Blocks.NONE, List.of(), askAll);
         ConsentItem granted = asking.consentItem(dig(world, POS), asking.judge(dig(world, POS), world));
-        Gate withGrant = new Gate(HER, Settings.FACTORY, owned(cells), List.of(granted));
+        Gate withGrant = new Gate(HER, Settings.FACTORY, Owners.Blocks.NONE, List.of(granted), askAll);
 
         assertTrue(withGrant.judge(dig(world, POS.east()), world).allowed(), "同一个动作、同一个名字不再问");
         assertEquals(Tier.ASK, withGrant.judge(dig(world, POS.west()), world).tier(), "换一种方块另问");
 
-        Map<String, Answerer> withNo = new LinkedHashMap<>(com.dwinovo.numen.api.Questions.PERMIT.answerers());
+        Map<String, Answerer> withNo = new LinkedHashMap<>(askAll);
         withNo.put("no", SAYS_NO);
-        Gate refused = new Gate(HER, Settings.FACTORY, owned(cells), List.of(granted), withNo);
+        Gate refused = new Gate(HER, Settings.FACTORY, Owners.Blocks.NONE, List.of(granted), withNo);
         assertEquals(Tier.DENY, refused.judge(dig(world, POS.east()), world).tier(), "授权解不开不许");
     }
 

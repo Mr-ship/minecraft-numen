@@ -94,7 +94,7 @@ class AgentLoopTest extends LoopHarness {
         void ambientEventsWaitForCountOrAge() {
             worldEvent("刮风了", false);
             worldEvent("下雨了", false);
-            assertTrue(model.calls.isEmpty(), "3 档要攒够 3 条");
+            assertTrue(model.calls.isEmpty(), "8 档要攒够 3 条");
             worldEvent("打雷了", false);
             assertEquals(1, model.calls.size(), "攒够了");
             String injected = model.last().lastUser();
@@ -656,12 +656,12 @@ class AgentLoopTest extends LoopHarness {
 
         @Test
         void overheardTalkNeverWakesHerWhileIdle() {
-            host.level = EventQueue.MIN_LEVEL;
+            host.level = EventQueue.MAX_LEVEL;
             events.clear();
             for (int i = 0; i < 50; i++) {
                 overhears("[阿岚] 第" + i + "句");
             }
-            host.now = T0 + EventQueue.maxWaitMsOf(host.level) * 100;
+            host.now = T0 + EventQueue.maxWaitMsOf(EventQueue.MIN_LEVEL) * 100;
             for (int i = 0; i < 100; i++) {
                 loop.tick();
             }

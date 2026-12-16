@@ -41,7 +41,7 @@ class ReflexConfigTest {
         assertEquals(6, d.autoEatHungerThreshold());
         assertTrue(d.enableMiningTierGuard());
         assertTrue(d.enableAmbientPresence());
-        assertEquals(2400, d.idleAutonomyTicks());
+        assertEquals(100, d.idleAutonomyTicks());
         assertTrue(Files.exists(dir.resolve("server/reflex.json")));
 
         Files.writeString(dir.resolve("server/reflex.json"), """

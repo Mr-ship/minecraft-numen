@@ -2,6 +2,7 @@ package com.dwinovo.numen.plugins.minecraft.task.move;
 
 import com.dwinovo.numen.api.task.Activity;
 import com.dwinovo.numen.plugins.minecraft.nav.Walked;
+import com.dwinovo.numen.plugins.minecraft.pathing.spec.RouteSpec;
 import com.dwinovo.numen.api.sdk.ServerCall;
 import com.dwinovo.numen.api.task.TaskRecord;
 
@@ -39,10 +40,18 @@ public final class FollowTaskRecord extends TaskRecord<Walked> {
     /** 跟多久(游戏刻)。 */
     public final long forTicks;
 
+    /** 跟随步态偏好：AUTO 时距目标较远（> 4.5 格）自动疾跑追赶不掉队。 */
+    public final RouteSpec.Pace pace;
+
     /** 期限比时长多留的那一截:到点收场的是任务自己。 */
     private static final long GRACE_TICKS = 5 * 20;
 
     public FollowTaskRecord(ServerCall source, double keepWithin, UUID target, String targetName, long forTicks) {
+        this(source, keepWithin, target, targetName, forTicks, RouteSpec.Pace.AUTO);
+    }
+
+    public FollowTaskRecord(ServerCall source, double keepWithin, UUID target, String targetName, long forTicks,
+                            RouteSpec.Pace pace) {
         super(source, source.her().level().getGameTime() + forTicks + GRACE_TICKS);
         if (forTicks <= 0) {
             throw new IllegalArgumentException("a follow always has a duration: " + forTicks);
@@ -51,6 +60,7 @@ public final class FollowTaskRecord extends TaskRecord<Walked> {
         this.target = target;
         this.targetName = targetName;
         this.forTicks = forTicks;
+        this.pace = pace == null ? RouteSpec.Pace.AUTO : pace;
     }
 
     /** 跟的是谁,给人看的那个叫法。 */

@@ -45,7 +45,23 @@ import net.minecraft.world.level.BlockGetter;
 public record RouteSpec(boolean dig, boolean place, boolean consent, double consentMultiplier, boolean parkour,
                         int maxFallDamage, int alterBudget, Set<Kind> excluded,
                         PositionCosts positions, BlockBans bans, double placeCost, double breakPenalty,
-                        double jumpPenalty, double wadePenalty, double exposurePenalty) {
+                        double jumpPenalty, double wadePenalty, double exposurePenalty, Pace pace) {
+
+    /** 地面行走步态偏好：自动（默认）、积极疾跑、潜行蹲走。 */
+    public enum Pace {
+        AUTO,
+        SPRINT,
+        SNEAK
+    }
+
+    /** 向后兼容的 15 参构造器：步态默认为 {@link Pace#AUTO}。 */
+    public RouteSpec(boolean dig, boolean place, boolean consent, double consentMultiplier, boolean parkour,
+                     int maxFallDamage, int alterBudget, Set<Kind> excluded,
+                     PositionCosts positions, BlockBans bans, double placeCost, double breakPenalty,
+                     double jumpPenalty, double wadePenalty, double exposurePenalty) {
+        this(dig, place, consent, consentMultiplier, parkour, maxFallDamage, alterBudget, excluded,
+                positions, bans, placeCost, breakPenalty, jumpPenalty, wadePenalty, exposurePenalty, Pace.AUTO);
+    }
 
     /**
      * 出厂的要问的格的倍率:乘在这一格的挖或放的价钱上。要有限,这样的路才搜得到;要贵到长度相当的不用问的路线都胜出。
@@ -63,11 +79,12 @@ public record RouteSpec(boolean dig, boolean place, boolean consent, double cons
     private static final RouteSpec DEFAULTS = new RouteSpec(
             false, false, true, CONSENT_MULTIPLIER, false,
             0, UNLIMITED, EnumSet.of(Kind.LAVA, Kind.HAZARD, Kind.FLOWING_WATER, Kind.FRAGILE),
-            PositionCosts.EMPTY, BlockBans.EMPTY, 20.0, 10.0, 2.0, 3.0, 2.0);
+            PositionCosts.EMPTY, BlockBans.EMPTY, 20.0, 10.0, 2.0, 3.0, 2.0, Pace.AUTO);
 
     public RouteSpec {
         Objects.requireNonNull(positions, "positions");
         Objects.requireNonNull(bans, "bans");
+        Objects.requireNonNull(pace, "pace");
         excluded = Collections.unmodifiableSet(excluded.isEmpty() ? EnumSet.noneOf(Kind.class) : EnumSet.copyOf(excluded));
         if (maxFallDamage < 0) {
             throw new IllegalArgumentException("the fall damage to accept must not be negative: " + maxFallDamage);
@@ -135,6 +152,7 @@ public record RouteSpec(boolean dig, boolean place, boolean consent, double cons
         private double jumpPenalty;
         private double wadePenalty;
         private double exposurePenalty;
+        private Pace pace;
 
         private Builder(RouteSpec from) {
             dig = from.dig;
@@ -152,6 +170,7 @@ public record RouteSpec(boolean dig, boolean place, boolean consent, double cons
             jumpPenalty = from.jumpPenalty;
             wadePenalty = from.wadePenalty;
             exposurePenalty = from.exposurePenalty;
+            pace = from.pace;
         }
 
         public Builder dig(boolean dig) {
@@ -243,9 +262,14 @@ public record RouteSpec(boolean dig, boolean place, boolean consent, double cons
             return this;
         }
 
+        public Builder pace(Pace pace) {
+            this.pace = Objects.requireNonNull(pace, "pace");
+            return this;
+        }
+
         public RouteSpec build() {
             return new RouteSpec(dig, place, consent, consentMultiplier, parkour, maxFallDamage, alterBudget,
-                    excluded, positions, bans, placeCost, breakPenalty, jumpPenalty, wadePenalty, exposurePenalty);
+                    excluded, positions, bans, placeCost, breakPenalty, jumpPenalty, wadePenalty, exposurePenalty, pace);
         }
     }
 }

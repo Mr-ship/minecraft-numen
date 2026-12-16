@@ -32,7 +32,7 @@ final class StrideControl extends Control {
     }
 
     private void move() {
-        keys().release(Key.SNEAK);
+        keys().set(Key.SNEAK, stride.sneak());
         Vec3 target = center(m.to());
         // 够到落点的高度之前一直按着;够到了还按着,落点是浅水(岸上的一汪水)时身子就浮在水底之上,落不到落点上
         boolean climbOut = m.kind() == MoveKind.ASCEND && !m.start().grounded()
@@ -52,7 +52,7 @@ final class StrideControl extends Control {
         } else {
             Steering.stop(rig, target.x, target.z);
         }
-        keys().set(Key.SPRINT, stride.sprint());
+        keys().set(Key.SPRINT, !stride.sneak() && stride.sprint());
     }
 
     /**

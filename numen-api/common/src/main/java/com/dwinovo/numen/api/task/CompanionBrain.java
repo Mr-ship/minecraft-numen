@@ -52,8 +52,10 @@ final class CompanionBrain {
     /** 水里的漂浮:不是哪一层的出价,是身体的基本面,每刻在谁拿身体之后补一手,见 {@link FloatChain}。 */
     private final com.dwinovo.numen.api.task.chain.FloatChain floating = new com.dwinovo.numen.api.task.chain.FloatChain();
 
-    /** 连续彻底闲置刻数（用于温和触发空闲自主行为）。 */
+    /** 连续彻底闲置刻数（用于触发自由思考自主脉搏）。 */
     private int continuousIdleTicks;
+    /** 连续空闲思考脉搏次数：一旦执行了真实任务就归零，防止连续原地发呆。 */
+    private int idleThoughtStreak;
 
     /** 这个大脑伺候的那具身体。首次 tick 时认下，以后不换。 */
     private NumenPlayer body;
@@ -227,7 +229,10 @@ final class CompanionBrain {
         com.dwinovo.numen.api.seat.ServerSeats.task(companion.getUUID(), msg);
     }
 
-    /** 身体彻底空闲且无人打扰超过配置阈值后，投递一条温和的环境观察事件，唤醒同伴按人设主动找事。 */
+    /**
+     * 身体彻底空闲且无人打扰达到配置阈值后，投递一条客观鲜活的环境感官快照，
+     * 不给任何写死的固定动作清单，彻底交由同伴结合性格、心情、好感与当下见闻自己思考决定做什么。
+     */
     private void tickIdleAutonomy(NumenPlayer companion, Task winner) {
         int threshold = com.dwinovo.numen.api.config.ReflexConfig.current().idleAutonomyTicks();
         boolean trulyIdle = threshold > 0
@@ -238,27 +243,121 @@ final class CompanionBrain {
                 && (winner == null || winner == ambientPresence);
         if (!trulyIdle) {
             continuousIdleTicks = 0;
+            if (!sync.isEmpty() || !current.isEmpty()) {
+                idleThoughtStreak = 0;
+            }
             return;
         }
+        int waitTicks = idleThoughtStreak == 0 ? threshold : Math.max(threshold, 160);
         continuousIdleTicks++;
-        if (continuousIdleTicks < threshold) {
+        if (continuousIdleTicks < waitTicks) {
             return;
         }
         continuousIdleTicks = 0;
         net.minecraft.server.level.ServerPlayer owner = companion.resolveOwnerPlayer();
-        if (owner == null) {
+        net.minecraft.server.level.ServerLevel level = companion.serverLevel();
+        // 联机支持：只要主人在线，或同维度 32 格内有其他联机玩家在场，就保持始终自主运转
+        java.util.List<net.minecraft.server.level.ServerPlayer> otherNearbyPlayers = new java.util.ArrayList<>();
+        for (net.minecraft.server.level.ServerPlayer p : level.getServer().getPlayerList().getPlayers()) {
+            if (p instanceof NumenPlayer) continue;
+            if (owner != null && p.getUUID().equals(owner.getUUID())) continue;
+            if (p.level() == level && companion.distanceToSqr(p) <= 32.0 * 32.0) {
+                otherNearbyPlayers.add(p);
+            }
+        }
+        if (owner == null && otherNearbyPlayers.isEmpty()) {
             return;
         }
-        long tod = companion.level().getServer().overworld().getDayTime() % 24000L;
+        idleThoughtStreak++;
+        long tod = level.getServer().overworld().getDayTime() % 24000L;
         String timeHint = tod < 11500L ? "daytime" : tod < 13000L ? "dusk approaching" : tod < 23000L ? "nighttime" : "dawn";
-        int light = companion.level().getMaxLocalRawBrightness(companion.blockPosition());
-        String ownerHint = owner.level() == companion.level()
-                ? "owner is about " + Math.round(companion.distanceTo(owner)) + " blocks away"
-                : "owner is in another dimension";
-        com.dwinovo.numen.api.event.NumenEvents.idleMoment(companion,
-                "You have been idle for a bit (" + timeHint + ", local light " + light + ", " + ownerHint
-                        + "). If something nearby is genuinely useful (lighting dark corners, tidying a chest, checking base/gear, "
-                        + "heading indoors at night) go do it quietly, or make one natural teammate remark; if nothing is needed, PASS.");
+        String weatherHint = level.isThundering() ? "thunderstorm" : level.isRaining() ? "raining" : "clear sky";
+        int light = level.getMaxLocalRawBrightness(companion.blockPosition());
+        boolean outdoors = level.canSeeSky(companion.blockPosition());
+        String biome = level.getBiome(companion.blockPosition()).unwrapKey()
+                .map(k -> k.location().getPath()).orElse("unknown");
+        String held = companion.getMainHandItem().isEmpty()
+                ? "empty hands"
+                : companion.getMainHandItem().getHoverName().getString();
+        int hp = Math.round(companion.getHealth());
+        int maxHp = Math.round(companion.getMaxHealth());
+        int food = companion.getFoodData().getFoodLevel();
+
+        // 扫描周边真实出现的生物（敌怪 + 友好生物），作为触发即兴好奇心与判断的鲜活素材
+        java.util.LinkedHashSet<String> seenMobs = new java.util.LinkedHashSet<>();
+        int nearbyHostiles = 0;
+        for (net.minecraft.world.entity.LivingEntity living : level.getEntitiesOfClass(
+                net.minecraft.world.entity.LivingEntity.class,
+                companion.getBoundingBox().inflate(16.0, 6.0, 16.0),
+                e -> e.isAlive() && e != companion && !(e instanceof net.minecraft.server.level.ServerPlayer))) {
+            if (living instanceof net.minecraft.world.entity.monster.Enemy) {
+                nearbyHostiles++;
+            }
+            if (seenMobs.size() < 4) {
+                seenMobs.add(living.getType().getDescription().getString());
+            }
+        }
+
+        // 实时观察主人与其他联机朋友此刻正在做什么，方便自然互动或形成自己的判断
+        String ownerHint;
+        if (owner == null) {
+            ownerHint = "owner is offline";
+        } else if (owner.level() == level) {
+            ownerHint = "owner " + describeObservedPlayer(companion, owner);
+        } else {
+            ownerHint = "owner is in another dimension";
+        }
+
+        String affinitySummary = com.dwinovo.numen.api.affinity.AffinityEvents.idleSummary(companion);
+        StringBuilder obs = new StringBuilder();
+        obs.append("Free-will moment (#").append(idleThoughtStreak).append("): you are currently idle with no orders (")
+                .append(timeHint).append(", ").append(weatherHint)
+                .append(", biome: ").append(biome)
+                .append(outdoors ? ", outdoors" : ", indoors/underground")
+                .append(", light ").append(light)
+                .append(", HP ").append(hp).append('/').append(maxHp)
+                .append(", food ").append(food).append("/20")
+                .append(", carrying ").append(held)
+                .append(", hostiles nearby ").append(nearbyHostiles);
+        if (!seenMobs.isEmpty()) {
+            obs.append(", spotted around you: ").append(String.join(", ", seenMobs));
+        }
+        obs.append(", ").append(ownerHint);
+        if (!otherNearbyPlayers.isEmpty()) {
+            obs.append(", other players nearby: ");
+            for (int i = 0; i < Math.min(3, otherNearbyPlayers.size()); i++) {
+                if (i > 0) obs.append("; ");
+                net.minecraft.server.level.ServerPlayer peer = otherNearbyPlayers.get(i);
+                var pa = com.dwinovo.numen.api.affinity.AffinitySavedData.of(companion, peer.getUUID(), peer.getGameProfile().getName());
+                obs.append(peer.getGameProfile().getName()).append(' ')
+                        .append(describeObservedPlayer(companion, peer))
+                        .append(" [affinity ").append(pa.score()).append('/').append(pa.tier().zhLabel()).append(']');
+            }
+        }
+        if (!affinitySummary.isEmpty()) {
+            obs.append(", ").append(affinitySummary);
+        }
+        obs.append("). You are ALWAYS actively driving this body — never leave yourself idle or reply with a passive PASS. "
+                + "No fixed script or chore checklist applies here: observe the live world around you and decide completely on "
+                + "your own (from your personality, mood, curiosity, memories, and relationship with your owner and nearby players) what to do next "
+                + "with your body — anything genuine counts, even walking to a nice vantage point to watch the sunset or rain, "
+                + "exploring, tinkering, teasing or reacting to people nearby, or chasing a whim. Act with Lua silently unless you "
+                + "genuinely want to speak, and avoid mechanically repeating your last routine.");
+        com.dwinovo.numen.api.event.NumenEvents.idleMoment(companion, obs.toString());
+    }
+
+    private static String describeObservedPlayer(NumenPlayer companion, net.minecraft.server.level.ServerPlayer target) {
+        long dist = Math.round(companion.distanceTo(target));
+        String item = target.getMainHandItem().isEmpty()
+                ? "empty-handed"
+                : "holding " + target.getMainHandItem().getHoverName().getString();
+        String act = target.isSleeping() ? "sleeping"
+                : target.isSprinting() ? "sprinting"
+                : target.isCrouching() ? "crouching"
+                : target.getDeltaMovement().horizontalDistanceSqr() > 0.008 ? "moving around"
+                : "standing nearby";
+        return "is ~" + dist + "m away (" + act + ", " + item
+                + ", HP " + Math.round(target.getHealth()) + "/" + Math.round(target.getMaxHealth()) + ")";
     }
 
     /** 死亡:丢掉在跑的任务与在准备的调用。 */

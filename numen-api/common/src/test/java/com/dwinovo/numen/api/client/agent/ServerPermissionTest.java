@@ -48,7 +48,8 @@ class ServerPermissionTest {
             assertEquals(1, read.listed().size());
             assertEquals("command", read.listed().get(0).verb());
             assertEquals("msg", read.listed().get(0).entry());
-            assertTrue(read.tiers().stream().filter(t -> t.verb().equals("drop")).allMatch(t -> t.tier().equals("ask")));
+            assertTrue(read.tiers().stream().filter(t -> t.verb().equals("drop")).allMatch(t -> t.tier().equals("allow")));
+            assertTrue(read.tiers().stream().filter(t -> t.verb().equals("command")).allMatch(t -> t.tier().equals("ask")));
         }
     }
 

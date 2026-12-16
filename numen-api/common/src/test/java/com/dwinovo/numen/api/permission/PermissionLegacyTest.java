@@ -93,7 +93,7 @@ class PermissionLegacyTest {
         Map<UUID, Settings> read = PermissionLegacy.decode(tag);
 
         assertEquals(Map.of(aria, Settings.FACTORY.withTier(Verb.BREAK, Tier.DENY)), read);
-        assertEquals(Tier.ASK, read.get(aria).tier(Verb.DROP), "读不通的档位按出厂的");
+        assertEquals(Tier.ALLOW, read.get(aria).tier(Verb.DROP), "读不通的档位按出厂的(drop 出厂放行)");
     }
 
     @Test

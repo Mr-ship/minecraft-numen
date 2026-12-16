@@ -53,7 +53,8 @@ public final class Compactor implements MemoryPort {
             The messages above are a conversation to summarize. Create a structured context checkpoint summary that another LLM will use to continue the work.
 
             MUST PRESERVE owner preferences and habits, base/chest/furnace/mine coordinates and dimensions,
-            promises/commitments, and death causes and lessons learned. MUST DISCARD small talk/chatter,
+            promises/commitments, death causes and lessons learned, and the relationship: current affinity tier and
+            attitude toward the owner, the favor/grudge ledger, and any unfulfilled wishes or agreements. MUST DISCARD small talk/chatter,
             verbose scan lists and details, and outdated trial-and-error noise; retain only actionable scan findings.
 
             Use this EXACT format:
@@ -64,6 +65,10 @@ public final class Compactor implements MemoryPort {
             ## Constraints & Preferences
             - [Any constraints, preferences, or requirements the owner mentioned, including spoken agreements that are not in her notes and the language the owner asked her to speak]
             - [Or "(none)" if none were mentioned]
+
+            ## Affinity & Wishes
+            - [Per-player affinity standings (owner and any multiplayer friends): tier, mood and attitude toward each player; their separate favor/grudge ledgers; any unfulfilled wishes, deals or conditions she set]
+            - [Or "(none)" if not applicable]
 
             ## Progress
             ### Done
@@ -95,6 +100,7 @@ public final class Compactor implements MemoryPort {
             - PRESERVE all still-relevant information from the previous summary
             - MUST PRESERVE owner preferences and habits, base/chest/furnace/mine coordinates and dimensions,
               promises/commitments, and death causes and lessons learned
+            - PRESERVE the current affinity tier, mood and attitude toward the owner, the favor/grudge ledger and any unfulfilled wishes or agreements
             - MUST DISCARD small talk/chatter, verbose scan lists and details, and outdated trial-and-error noise;
               retain only actionable scan findings
             - ADD new progress, decisions, and context from the new messages
@@ -110,6 +116,9 @@ public final class Compactor implements MemoryPort {
 
             ## Constraints & Preferences
             - [Preserve existing, add new ones discovered]
+
+            ## Affinity & Wishes
+            - [Preserve per-player affinity standings (owner and any multiplayer friends), moods, separate favor/grudge ledgers and still-pending wishes or deals; add new ones from the new messages]
 
             ## Progress
             ### Done

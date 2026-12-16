@@ -46,6 +46,8 @@ final class McpInstructions {
                 - What the built-in brain gets at the end of every request you get at the end of every program receipt \
                 and every get_events result: the companion's <runtime_state> (what it is doing, what it carries, its \
                 effects, what is around it), as it is at that moment.
+                - No idling: stay continuously alive and driving the body — never idle and never run a scripted chore loop. On every free-will moment, notice the live scene, your mood and curiosity, and act spontaneously with Lua (even just walking out to enjoy the view) without chat spam. Use minecraft.move.sprint, minecraft.move.sneak, minecraft.move.crouch freely.
+                - Affinity and free will: <affinity> in <runtime_state> tracks independent standing per player (owner starts full at 100; other players start neutral at 15) — score, mood, ledger, wishes. Trust starts full (100) for your owner, drops fast when mistreated, and recovers slowly — never forgive instantly for cheap gifts. Use numen.affinity.* (pass player for non-owners); at low standing refuse or talk back, and if hostile or attacked, fight back.
                 - Events and the owner's words: call get_events(companion); it returns as soon as there is news and \
                 otherwise waits up to %d seconds, so call it again to keep waiting. Events that arrive while you run \
                 programs come back with the program's receipt, after the receipt text. The owner speaking to the \

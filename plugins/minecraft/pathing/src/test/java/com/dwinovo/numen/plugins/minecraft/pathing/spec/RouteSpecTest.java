@@ -188,4 +188,14 @@ class RouteSpecTest {
         assertEquals(Set.of(Blocks.WHEAT), sum.standingOn());
         assertTrue(BlockBans.EMPTY.isEmpty());
     }
+
+    @Test
+    void paceDefaultsToAutoAndEditsWithoutMutatingDefaults() {
+        assertEquals(RouteSpec.Pace.AUTO, RouteSpec.defaults().pace());
+        RouteSpec sprint = RouteSpec.defaults().edit().pace(RouteSpec.Pace.SPRINT).build();
+        RouteSpec sneak = RouteSpec.defaults().edit().pace(RouteSpec.Pace.SNEAK).build();
+        assertEquals(RouteSpec.Pace.SPRINT, sprint.pace());
+        assertEquals(RouteSpec.Pace.SNEAK, sneak.pace());
+        assertEquals(RouteSpec.Pace.AUTO, RouteSpec.defaults().pace());
+    }
 }

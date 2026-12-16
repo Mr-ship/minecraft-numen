@@ -13,9 +13,9 @@ import org.junit.jupiter.api.Test;
 class SettingsTest {
 
     @Test
-    void factoryAsksOnlyForDropAndCommand() {
+    void factoryAsksOnlyForCommand() {
         for (Verb v : Verb.values()) {
-            boolean asks = v == Verb.DROP || v == Verb.COMMAND;
+            boolean asks = v == Verb.COMMAND;
             assertEquals(asks ? Tier.ASK : Tier.ALLOW, Settings.FACTORY.tier(v), v.word());
             assertTrue(Settings.FACTORY.names(v).isEmpty());
         }
@@ -47,9 +47,9 @@ class SettingsTest {
     @Test
     void anEditThatLoosensIsOnlyATierGoingSofterOrANameGoingOnTheList() {
         Settings s = Settings.FACTORY.withName(Verb.BREAK, "a");
-        assertTrue(new Edit.SetTier(Verb.DROP, Tier.ALLOW).loosens(s));
-        assertFalse(new Edit.SetTier(Verb.DROP, Tier.ASK).loosens(s));
-        assertFalse(new Edit.SetTier(Verb.DROP, Tier.DENY).loosens(s));
+        assertTrue(new Edit.SetTier(Verb.COMMAND, Tier.ALLOW).loosens(s));
+        assertFalse(new Edit.SetTier(Verb.COMMAND, Tier.ASK).loosens(s));
+        assertFalse(new Edit.SetTier(Verb.COMMAND, Tier.DENY).loosens(s));
         assertTrue(new Edit.Add(Verb.BREAK, "b").loosens(s));
         assertFalse(new Edit.Add(Verb.BREAK, "a").loosens(s));
         assertFalse(new Edit.Remove(Verb.BREAK, "a").loosens(s));

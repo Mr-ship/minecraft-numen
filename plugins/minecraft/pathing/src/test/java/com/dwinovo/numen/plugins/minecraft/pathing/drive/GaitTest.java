@@ -286,4 +286,44 @@ class GaitTest {
         assertTrue(at > 0 && strides.get(at - 1).sprint() && strides.get(at - 1).flows(), "起跳前的步子跑着,冲劲带进跳里");
         assertFalse(strides(world, steps, false).get(at).sprint(), "饿着跑不起来");
     }
+
+    @Test
+    void sneakPaceHoldsSneakAndNeverSprintsOrFlows() {
+        TestWorld world = flat();
+        List<Maneuver> steps = route(world, new BlockPos(0, Y, 0), new BlockPos(6, Y, 0));
+        RouteSpec sneakSpec = RouteSpec.defaults().edit().pace(RouteSpec.Pace.SNEAK).build();
+        CostModel sneakModel = model(true).withSpec(sneakSpec);
+        for (int i = 0; i < steps.size(); i++) {
+            Gait.Stride s = Gait.stride(world, sneakModel, i == 0 ? null : steps.get(i - 1),
+                    steps.subList(i, Math.min(steps.size(), i + Continuation.TAIL)));
+            assertTrue(s.sneak(), "潜行步态每步按住下蹲");
+            assertFalse(s.sprint(), "潜行绝不疾跑");
+            assertFalse(s.flows(), "潜行不带滑步冲劲");
+        }
+    }
+
+    @Test
+    void sprintPaceRunsAcrossMildTwoBlockSideDropButStillAvoidsDeepDropAndLava() {
+        // 路径在 z=0, y=64，两侧地面低 2 格（y=62）：普通 AUTO 首步会因 flanked 保守停跑，SPRINT 应照常疾跑
+        TestWorld gentle = new TestWorld()
+                .floor(-4, -4, 16, 4, Y - 3)
+                .floor(-4, 0, 16, 0, Y - 1);
+        List<Maneuver> gentleSteps = route(gentle, new BlockPos(0, Y, 0), new BlockPos(6, Y, 0));
+        CostModel sprintModel = model(true).withSpec(RouteSpec.defaults().edit().pace(RouteSpec.Pace.SPRINT).build());
+        Gait.Stride firstGentle = Gait.stride(gentle, sprintModel, null, gentleSteps.subList(0, 2));
+        assertTrue(firstGentle.sprint(), "SPRINT 模式放过 2 格自然小坡起伏");
+        assertFalse(firstGentle.sneak());
+
+        // 旁侧是深坑（无落脚点）：SPRINT 模式依然收脚不乱冲
+        TestWorld cliff = new TestWorld().floor(-4, 0, 16, 0, Y - 1);
+        List<Maneuver> cliffSteps = route(cliff, new BlockPos(0, Y, 0), new BlockPos(6, Y, 0));
+        Gait.Stride firstCliff = Gait.stride(cliff, sprintModel, null, cliffSteps.subList(0, 2));
+        assertFalse(firstCliff.sprint(), "SPRINT 模式在深崖旁仍需谨慎");
+
+        // 旁侧紧邻岩浆：SPRINT 模式同样禁止疾跑
+        TestWorld lavaEdge = flat().set(1, Y, 1, Blocks.LAVA.defaultBlockState());
+        List<Maneuver> lavaSteps = route(lavaEdge, new BlockPos(0, Y, 0), new BlockPos(4, Y, 0));
+        Gait.Stride besideLava = Gait.stride(lavaEdge, sprintModel, null, lavaSteps.subList(0, 2));
+        assertFalse(besideLava.sprint(), "SPRINT 模式紧邻岩浆时不疾跑");
+    }
 }

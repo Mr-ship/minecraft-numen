@@ -624,26 +624,31 @@ public final class EventQueue {
 
     public static final int MIN_LEVEL = 1;
     public static final int MAX_LEVEL = 10;
-    /** 缺省档位:攒够几条说一次,既不聒噪也不装死。 */
-    public static final int DEFAULT_LEVEL = 3;
+    /** 缺省档位:主动性默认拉满(10 档),世界一有变化就尽快思考行动,绝不长时间挂机。 */
+    public static final int DEFAULT_LEVEL = 10;
 
     public static int clampLevel(int level) {
         return Math.max(MIN_LEVEL, Math.min(MAX_LEVEL, level));
     }
 
-    /** 攒够几条就说。就是档位本身:1 = 一有动静就说,10 = 攒够十条。 */
+    /** 有效保守秩:10 档(拉满) → 1(最灵敏),1 档(最安静) → 10(最迟钝)。 */
+    private static int quietRank(int level) {
+        return (MAX_LEVEL + MIN_LEVEL) - clampLevel(level);
+    }
+
+    /** 攒够几条就说:10 档 = 1 条即唤醒,1 档 = 攒够 10 条才唤醒。 */
     public static int thresholdOf(int level) {
-        return clampLevel(level);
+        return quietRank(level);
     }
 
     /**
-     * 攒到多久也要说。随档位拉长:1 档约 20 秒,3 档 3 分钟,10 档约 33 分钟。
+     * 攒到多久也要说。档位越高越积极(等待越短):10 档拉满 2 秒实时监视,9 档 1 分钟,8 档约 2 分 15 秒,1 档最安静约 25 分钟。
      *
-     * <p>少了这条,高档位就退化成永久沉默——阈值 10 而只发生了 3 件事,那 3 条会
+     * <p>少了这条,低主动性档位就会退化成永久沉默——阈值 10 而只发生了 3 件事,那 3 条会
      * 一直躺到主人下次开口。
      */
     public static long maxWaitMsOf(int level) {
-        int lv = clampLevel(level);
-        return (60_000L * lv * lv) / 3L;
+        int rank = quietRank(level);
+        return rank == 1 ? 2_000L : (60_000L * rank * rank) / 4L;
     }
 }

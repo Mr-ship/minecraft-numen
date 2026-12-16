@@ -30,8 +30,8 @@ public final class ReflexConfig {
     public static final int DEFAULT_TOOL_DURABILITY_THRESHOLD = 5;
     /** 饱食度低于等于该值（默认 6，即无法疾跑的危险线）或受伤且饱食度 < 18 无法自然回血时自动补吃安全食物。 */
     public static final int DEFAULT_AUTO_EAT_HUNGER_THRESHOLD = 6;
-    /** 连续彻底空闲达到该游戏刻数时发一条轻量环境观察提醒，唤醒同伴主动找事（2400 刻 = 120 秒；0 表示关闭）。 */
-    public static final int DEFAULT_IDLE_AUTONOMY_TICKS = 2400;
+    /** 连续彻底空闲达到该游戏刻数时立即递送实时感官快照唤醒同伴自主思考操控（100 刻 = 5 秒，确保永不闲置；0 表示关闭）。 */
+    public static final int DEFAULT_IDLE_AUTONOMY_TICKS = 100;
     /** 单次安全反射最多抢占身体的时长（游戏刻，200 刻 = 10 秒）。 */
     public static final int DEFAULT_MAX_REFLEX_HOLD_TICKS = 200;
     /** 反射达到抢占上限后主动让位给原任务的冷却时间（游戏刻，60 刻 = 3 秒）。 */

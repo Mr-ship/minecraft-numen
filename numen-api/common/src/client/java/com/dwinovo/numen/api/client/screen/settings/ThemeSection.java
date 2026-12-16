@@ -28,7 +28,7 @@ final class ThemeSection extends SectionPage {
 
     /** 滑条要接拖动,是个控件;它每帧摆到自己那一行上。 */
     private final UiRoot ui = new UiRoot();
-    // 主动性:她多久把攒下的世界变化说一次。这是"及时性"的旋钮,不是"话多话少"——拉小知道得及时、token 烧得快,拉大知道得晚、省。
+    // 主动性:她多久把攒下的世界变化感知并自主行动一次。高 = 主动性拉满更及时(默认 10),低 = 更安静省 token。
     private final Slider initiative = ui.add(new Slider(EventQueue.MIN_LEVEL, EventQueue.MAX_LEVEL, 1, ClientLibraries.initiative(),
             v -> ClientLibraries.setInitiative((int) v), v -> String.valueOf((int) v)));
 

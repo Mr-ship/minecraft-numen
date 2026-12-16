@@ -4,7 +4,9 @@ import net.minecraft.util.Mth;
 import com.dwinovo.numen.api.NumenApi;
 import com.dwinovo.numen.plugins.minecraft.nav.Walked;
 import com.dwinovo.numen.plugins.minecraft.pathing.api.Travel;
+import com.dwinovo.numen.plugins.minecraft.pathing.spec.RouteSpec;
 import com.dwinovo.numen.plugins.minecraft.task.move.Arrival;
+import com.dwinovo.numen.plugins.minecraft.task.move.CrouchTaskRecord;
 import com.dwinovo.numen.plugins.minecraft.task.move.FollowTaskRecord;
 import com.dwinovo.numen.plugins.minecraft.task.move.MoveToTaskRecord;
 import com.dwinovo.numen.plugins.minecraft.task.move.Where;
@@ -45,9 +47,10 @@ public final class MoveApi {
     public static void install(NumenApi numen) {
         numen.codec(Where.class, Where.CODEC);
         numen.api("move", "Moving, one verb for each way of going. `walk` goes to a place on foot: walking and swimming, digging and "
-                + "building only where it finds no way on foot. `fly` goes to a place with creative flight, when you may fly, and "
-                + "hovers there. `glide` crosses a long way on the elytra you wear and lands near a column. `away` and `follow` "
-                + "go on foot. A trip ends with the account of how it went.",
+                + "building only where it finds no way on foot. `sprint` runs there aggressively; `sneak` crouches quietly to a place "
+                + "without stepping off ledges; `crouch` holds a crouch in place or does classic crouch-nods to greet someone. `fly` "
+                + "goes to a place with creative flight, when you may fly, and hovers there. `glide` crosses a long way on the elytra "
+                + "you wear and lands near a column. `away` and `follow` go on foot. A trip ends with the account of how it went.",
                 MoveApi.class);
     }
 
@@ -89,9 +92,49 @@ public final class MoveApi {
             + "`minecraft.use.dismount()`: a trip never steps off by itself.")
     @Note("A Pos, Block or list of Blocks that can't be stood in, used or reached as asked, or an Entity that is gone, fails "
             + "at once with the reason and nothing starts.")
-    @SeeAlso({"minecraft.move.fly", "minecraft.move.glide", "minecraft.move.away", "minecraft.move.follow", "minecraft.use.dismount", "numen.task.stop"})
+    @SeeAlso({"minecraft.move.sprint", "minecraft.move.sneak", "minecraft.move.crouch", "minecraft.move.fly", "minecraft.move.glide", "minecraft.move.away", "minecraft.move.follow", "minecraft.use.dismount", "numen.task.stop"})
     public static Job<Walked> walk(ServerCall call, Walk args) {
         return Job.of(new MoveToTaskRecord(call, Arrival.to(args.where(), args.distance().orElse(null)), Travel.WALK));
+    }
+
+    @Fn("Sprint aggressively to a place on foot (running even across mild uneven terrain while still avoiding deep drops and lava).")
+    @Example("minecraft.move.sprint({x = 120, y = 64, z = -35})")
+    @Example("minecraft.move.sprint(\"player@ab12cd\", 3)")
+    @Note("Use it when hurrying to catch up, rushing to help in combat, racing your owner, or covering open ground fast. Needs hunger > 6 (or creative flight ability) to maintain sprint.")
+    @Note("Background work with an end, returning the same Walked account as `minecraft.move.walk`.")
+    @SeeAlso({"minecraft.move.walk", "minecraft.move.sneak", "minecraft.move.crouch", "minecraft.move.follow", "numen.task.stop"})
+    public static Job<Walked> sprint(ServerCall call, Walk args) {
+        return Job.of(new MoveToTaskRecord(call, Arrival.to(args.where(), args.distance().orElse(null)), Travel.WALK,
+                RouteSpec.Pace.SPRINT));
+    }
+
+    @Fn("Sneak (crouch-walk) to a place on foot, holding crouch to move quietly and avoid stepping off edges.")
+    @Example("minecraft.move.sneak({x = 120, y = 64, z = -35})")
+    @Example("minecraft.move.sneak(\"player@ab12cd\", 4)")
+    @Note("Use it when creeping near danger, hiding near cover, approaching stealthily, or playfully sneaking up behind your owner. Never sprints.")
+    @Note("Background work with an end, returning the same Walked account as `minecraft.move.walk`; releases crouch automatically when done.")
+    @SeeAlso({"minecraft.move.crouch", "minecraft.move.walk", "minecraft.move.sprint", "numen.task.stop"})
+    public static Job<Walked> sneak(ServerCall call, Walk args) {
+        return Job.of(new MoveToTaskRecord(call, Arrival.to(args.where(), args.distance().orElse(null)), Travel.WALK,
+                RouteSpec.Pace.SNEAK));
+    }
+
+    /** 原地蹲伏或连蹲打招呼参数。 */
+    public record Crouch(
+            @Doc("How many seconds to hold crouch in place (0.5-60); ignored when nod is true.")
+            @Omitted("hold crouch for 3 s") Optional<Double> seconds,
+            @Doc("When true, perform classic Minecraft rapid crouch-nods (3x) to say hi, show friendliness, or tease.")
+            @Omitted("false: hold steady crouch") Optional<Boolean> nod) {}
+
+    @Fn("Crouch in place for a few seconds, or perform classic Minecraft crouch-nods to greet or emote.")
+    @Example("minecraft.move.crouch({nod = true})")
+    @Example("minecraft.move.crouch({seconds = 5})")
+    @Note("Great for hiding behind cover, peeking quietly, or greeting your owner with the universal Minecraft crouch-spam hello. Releases crouch automatically when finished or cancelled.")
+    @SeeAlso({"minecraft.move.sneak", "minecraft.move.walk", "minecraft.move.sprint", "numen.task.stop"})
+    public static Job<CrouchTaskRecord.Crouched> crouch(ServerCall call, Crouch args) {
+        double seconds = args.seconds().orElse(CrouchTaskRecord.DEFAULT_SECONDS);
+        boolean nod = args.nod().orElse(false);
+        return Job.of(new CrouchTaskRecord(call, seconds, nod));
     }
 
     @Fn("Fly to a place with creative flight and hover there. Only when you may fly (creative); it never uses an elytra.")
