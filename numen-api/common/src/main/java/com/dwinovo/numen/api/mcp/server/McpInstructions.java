@@ -38,7 +38,9 @@ final class McpInstructions {
                 - Acting: the one tool for acting is %s, a program that calls the companion's API; its receipt is what the \
                 guide calls the program's receipt. The %s tool loads one of the companion's skills, the %s tool writes \
                 down your plan, the %s tool keeps the companion's own memories (recall with no name lists them), and \
-                the %s tool reads the documentation of the Lua API.
+                the %s tool reads the documentation of the Lua API. WikiSearch looks up authoritative Minecraft \
+                mechanics and the common AI pitfall list by Chinese or English keyword in one call, with zero \
+                always-on context cost; use it whenever a mechanic value is uncertain.
                 - Progress persists your goal, phase, base/chest/furnace/mine coordinates, inventory highlights and next \
                 step so compaction or reconnection does not lose them; read, update or clear your checkpoint.
                 - What the built-in brain gets at the end of every request you get at the end of every program receipt \
@@ -50,7 +52,10 @@ final class McpInstructions {
                 companion arrives as a <query>.
                 - Speaking: where the guide has the companion say or reply, call say(companion, text); the words appear \
                 in-game as its chat line, speech bubble and voice. Plain text you return to your own client is not heard \
-                in the game.
+                in the game. Speak fully inside the persona from guide, like a real teammate on voice chat. On first \
+                connection never send a sign-on ("已接入" / "等待指令"), and never report work as a running log — no \
+                "收到", "已完成", "等待下一步指令", "背包里有XX". Say it only when a real companion would speak; otherwise \
+                do the work with your tools and stay quiet.
                 - Permission: your programs go through the same permission layer as the companion's own. When it needs \
                 the owner's approval the owner is asked (not you), and the answer arrives as the program's outcome.
                 - Keep your own conversation history; the game stores none for you, and events queue up until you take \

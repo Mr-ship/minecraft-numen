@@ -46,8 +46,14 @@ final class CompanionBrain {
     private final List<Task> idlePoses;
     /** 看一眼:要了场景时开始({@link #glance}),要排在说话看人之前。 */
     private final GlancePose glance = new GlancePose();
+    /** 活人空闲微动作:排在空闲姿态最末位,没有反射/任务/说话时自然环顾与看主人。 */
+    private final com.dwinovo.numen.api.task.chain.AmbientPresenceChain ambientPresence =
+            new com.dwinovo.numen.api.task.chain.AmbientPresenceChain();
     /** 水里的漂浮:不是哪一层的出价,是身体的基本面,每刻在谁拿身体之后补一手,见 {@link FloatChain}。 */
     private final com.dwinovo.numen.api.task.chain.FloatChain floating = new com.dwinovo.numen.api.task.chain.FloatChain();
+
+    /** 连续彻底闲置刻数（用于温和触发空闲自主行为）。 */
+    private int continuousIdleTicks;
 
     /** 这个大脑伺候的那具身体。首次 tick 时认下，以后不换。 */
     private NumenPlayer body;
@@ -69,7 +75,8 @@ final class CompanionBrain {
         this.reflexes = List.copyOf(BrainChains.build());
         // 说话时看着主人排在当前任务<b>之下</b>——她挖着矿跟你说话不回头,
         // 这是旧调度里就有的关系(它的出价本来就低于 LLM 基准价),不是新决定。
-        this.idlePoses = List.of(glance, new com.dwinovo.numen.api.task.chain.SpeakingLookChain());
+        // 活人微动作排在最末位,随时让位给反射、任务、看场景和说话看人。
+        this.idlePoses = List.of(glance, new com.dwinovo.numen.api.task.chain.SpeakingLookChain(), ambientPresence);
     }
 
     /** 她要了一份场景:{@code at} 是要看的点,{@code null} 是看自己四周。轮得到空闲姿态才会看,见 {@link GlancePose}。 */
@@ -171,6 +178,7 @@ final class CompanionBrain {
         // 卡到那一个结果送出——不能等这个槽下次赢了才结算。
         sync.settleIfTerminal(companion);
         current.settleIfTerminal(companion);
+        tickIdleAutonomy(companion, winner);
         // 顺序有意义,别调回来:先让状态归位,再宣布结果。
         //
         // task_finished 一到客户端就<b>同步</b>开一轮(急件),而组装请求那一刻会读
@@ -217,6 +225,40 @@ final class CompanionBrain {
         }
         // 她的样子里手上那件活照这一份写:座位上的每份结局与 state/get 都读它,她下一轮读到 <current_task>
         com.dwinovo.numen.api.seat.ServerSeats.task(companion.getUUID(), msg);
+    }
+
+    /** 身体彻底空闲且无人打扰超过配置阈值后，投递一条温和的环境观察事件，唤醒同伴按人设主动找事。 */
+    private void tickIdleAutonomy(NumenPlayer companion, Task winner) {
+        int threshold = com.dwinovo.numen.api.config.ReflexConfig.current().idleAutonomyTicks();
+        boolean trulyIdle = threshold > 0
+                && !companion.isDeadOrDying()
+                && !companion.isSleeping()
+                && sync.isEmpty()
+                && current.isEmpty()
+                && (winner == null || winner == ambientPresence);
+        if (!trulyIdle) {
+            continuousIdleTicks = 0;
+            return;
+        }
+        continuousIdleTicks++;
+        if (continuousIdleTicks < threshold) {
+            return;
+        }
+        continuousIdleTicks = 0;
+        net.minecraft.server.level.ServerPlayer owner = companion.resolveOwnerPlayer();
+        if (owner == null) {
+            return;
+        }
+        long tod = companion.level().getServer().overworld().getOverworldClockTime() % 24000L;
+        String timeHint = tod < 11500L ? "daytime" : tod < 13000L ? "dusk approaching" : tod < 23000L ? "nighttime" : "dawn";
+        int light = companion.level().getMaxLocalRawBrightness(companion.blockPosition());
+        String ownerHint = owner.level() == companion.level()
+                ? "owner is about " + Math.round(companion.distanceTo(owner)) + " blocks away"
+                : "owner is in another dimension";
+        com.dwinovo.numen.api.event.NumenEvents.idleMoment(companion,
+                "You have been idle for a bit (" + timeHint + ", local light " + light + ", " + ownerHint
+                        + "). If something nearby is genuinely useful (lighting dark corners, tidying a chest, checking base/gear, "
+                        + "heading indoors at night) go do it quietly, or make one natural teammate remark; if nothing is needed, PASS.");
     }
 
     /** 死亡:丢掉在跑的任务与在准备的调用。 */

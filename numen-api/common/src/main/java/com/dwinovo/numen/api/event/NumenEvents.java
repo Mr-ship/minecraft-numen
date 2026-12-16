@@ -177,6 +177,14 @@ public final class NumenEvents {
     }
 
     /**
+     * 同伴彻底闲置一段时间且周围安全时的温和环境观察提醒（非急件，随主动性或外脑拉取送达）。
+     * 让同伴有机会按人设主动找点小事做（补火把、整理箱子、巡逻或搭一句活人话），不再无限发呆。
+     */
+    public static void idleMoment(NumenPlayer companion, String observation) {
+        emit(companion, EventTypes.TIMER, Map.of("kind", "idle_autonomy"), observation, false);
+    }
+
+    /**
      * 她留意的一个对象被移出世界了,{@code reason} 取自原版的移除原因。<b>不急</b>——它没了不会让她正在做的事变错。
      * 检测在 {@code Vigil}:走出半径不发,只发被移出世界。
      *

@@ -21,6 +21,7 @@ import net.minecraft.core.component.DataComponents;
 import net.minecraft.world.entity.Mob;
 import net.minecraft.world.entity.player.Inventory;
 import net.minecraft.world.food.FoodProperties;
+import net.minecraft.world.item.AxeItem;
 import net.minecraft.world.item.Item;
 import net.minecraft.world.item.ItemStack;
 import net.minecraft.world.item.Items;
@@ -141,12 +142,23 @@ public final class VitalSurvivalChain implements Task, Reflex {
         List<Mob> hostiles = nearbyHostiles(companion, cfg);
         boolean hasHostiles = !hostiles.isEmpty();
         boolean canEatNow = findBestFood(companion) != null;
-        boolean hasShield = carriesShield(companion);
+        boolean nearestHoldsAxe = hasHostiles && hostiles.get(0).getMainHandItem().getItem() instanceof AxeItem;
+        // 面对卫道士/猪灵蛮兵等持斧怪时不干站举盾吃 5 秒破盾
+        boolean hasShield = carriesShield(companion) && !SafetyReflexDecisions.isShieldRiskyAgainstAttacker(nearestHoldsAxe);
         boolean canPlaceWall = hasHostiles && FireLavaEscapeChain.findEscapeBlock(companion) != null;
         boolean wallRecently = (now - lastWallTick) < WALL_COOLDOWN_TICKS;
-        return SafetyReflexDecisions.chooseVitalAction(
+        VitalAction vital = SafetyReflexDecisions.chooseVitalAction(
                 companion.getHealth(), companion.getMaxHealth(),
                 hasHostiles, canEatNow, hasShield, canPlaceWall, wallRecently, cfg);
+        if (vital != VitalAction.NONE) {
+            return vital;
+        }
+        int foodLevel = companion.getFoodData().getFoodLevel();
+        if (SafetyReflexDecisions.shouldAutoEatForHunger(
+                companion.getHealth(), companion.getMaxHealth(), foodLevel, hasHostiles, canEatNow, cfg)) {
+            return VitalAction.EAT;
+        }
+        return VitalAction.NONE;
     }
 
     private static List<Mob> nearbyHostiles(NumenPlayer companion, ReflexConfig.Snapshot cfg) {

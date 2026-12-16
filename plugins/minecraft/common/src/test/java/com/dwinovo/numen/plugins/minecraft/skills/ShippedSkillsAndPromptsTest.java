@@ -165,4 +165,29 @@ class ShippedSkillsAndPromptsTest {
                 "step back and take cover", "record the goal, coordinates and next step with Progress"
         ), "NumenPrompts.FIXED");
     }
+
+    // (g) 反人机播报腔进了固定提示、人设与 MCP 说明
+    @Test
+    void robotVoiceIsBannedAcrossPromptPersonasAndInstructions() throws Exception {
+        String fixed = NumenPrompts.FIXED;
+        containsAll(fixed, List.of(
+                "已接入", "等待指令", "等待下一步指令", "WikiSearch",
+                "Machine-report blacklist", "Working is not speaking", "voice chat"
+        ), "NumenPrompts.FIXED");
+
+        for (String name : PERSONAS) {
+            String md = resource("/numen/persona/minecraft/" + name + ".md");
+            containsAll(md, List.of("这样说 vs 绝不这样说", "已接入", "等待下一步指令"), name + " persona");
+            long lineCount = md.lines().count();
+            assertTrue(lineCount >= 42 && lineCount <= 50, name + " persona is " + lineCount + " lines");
+        }
+
+        Class<?> instructions = Class.forName("com.dwinovo.numen.api.mcp.server.McpInstructions");
+        java.lang.reflect.Method build = instructions.getDeclaredMethod("build");
+        build.setAccessible(true);
+        String text = (String) build.invoke(null);
+        containsAll(text, List.of("WikiSearch", "已接入", "等待指令", "收到", "等待下一步指令",
+                "connection", "voice chat"), "McpInstructions");
+        assertTrue(text.length() < 4096, "McpInstructions 太长会被客户端截掉: " + text.length());
+    }
 }

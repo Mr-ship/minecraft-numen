@@ -50,6 +50,45 @@ public final class SafetyReflexDecisions {
         return (hp / maxHp) <= cfg.criticalHealthRatio();
     }
 
+    /**
+     * 饱食度维持判断（依据 MC 机制：饱食度 ≥ 18 才自然回血，≤ 6 不能疾跑）：
+     * 附近安全且有可吃安全食物时，若饱食度低于等于配置阈值（默认 14），或已经受伤且饱食度 < 18 无法自然回血，自动补吃一口。
+     */
+    public static boolean shouldAutoEatForHunger(
+            float hp,
+            float maxHp,
+            int foodLevel,
+            boolean hasHostiles,
+            boolean canEatNow,
+            ReflexConfig.Snapshot cfg) {
+        if (!cfg.enableVitalSurvival() || !canEatNow || hasHostiles || maxHp <= 0f || hp <= 0f) {
+            return false;
+        }
+        if (cfg.autoEatHungerThreshold() > 0 && foodLevel <= cfg.autoEatHungerThreshold()) {
+            return true;
+        }
+        return hp < (maxHp - 0.5f) && foodLevel < 18;
+    }
+
+    /** 苦力怕贴脸距离（普通难度贴脸爆炸 43 点足以秒杀 20 血玩家，4.5 格内必须优先拉距）。 */
+    public static final double CREEPER_DANGER_DISTANCE = 4.5;
+
+    /** 附近出现迫近苦力怕时优先急避拉距。 */
+    public static boolean shouldFleeCreeper(boolean isCreeper, double distance, ReflexConfig.Snapshot cfg) {
+        return cfg.enableVitalSurvival() && isCreeper && Double.isFinite(distance) && distance <= CREEPER_DANGER_DISTANCE;
+    }
+
+    /** 持斧生物（如卫道士、猪灵蛮兵）近战命中会禁用盾牌 5 秒，此时干站举盾反而危险。 */
+    public static boolean isShieldRiskyAgainstAttacker(boolean attackerHoldsAxe) {
+        return attackerHoldsAxe;
+    }
+
+    /** 需要石/铁/钻石及以上挖掘等级的珍贵方块，若当前工具等级不够（挖破无掉落）必须先换合适工具或停挖。 */
+    public static boolean needsBetterMiningTier(boolean blockRequiresHighTierTool, boolean currentToolCorrect,
+                                                ReflexConfig.Snapshot cfg) {
+        return cfg.enableMiningTierGuard() && blockRequiresHighTierTool && !currentToolCorrect;
+    }
+
     /** 附近出现敌对生物且血量偏低时，优先逃跑而非硬刚。 */
     public static boolean shouldPreferFlee(float hp, float maxHp, boolean hasHostiles, ReflexConfig.Snapshot cfg) {
         return cfg.enableVitalSurvival() && hasHostiles && isLowHealth(hp, maxHp, cfg);

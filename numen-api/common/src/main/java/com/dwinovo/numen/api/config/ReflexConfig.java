@@ -28,6 +28,10 @@ public final class ReflexConfig {
     public static final double DEFAULT_LOW_HEALTH_HOSTILE_RADIUS = 16.0;
     /** 工具剩余耐久低于等于该值时停止挖掘并通知大脑换工具。 */
     public static final int DEFAULT_TOOL_DURABILITY_THRESHOLD = 5;
+    /** 饱食度低于等于该值（默认 6，即无法疾跑的危险线）或受伤且饱食度 < 18 无法自然回血时自动补吃安全食物。 */
+    public static final int DEFAULT_AUTO_EAT_HUNGER_THRESHOLD = 6;
+    /** 连续彻底空闲达到该游戏刻数时发一条轻量环境观察提醒，唤醒同伴主动找事（2400 刻 = 120 秒；0 表示关闭）。 */
+    public static final int DEFAULT_IDLE_AUTONOMY_TICKS = 2400;
     /** 单次安全反射最多抢占身体的时长（游戏刻，200 刻 = 10 秒）。 */
     public static final int DEFAULT_MAX_REFLEX_HOLD_TICKS = 200;
     /** 反射达到抢占上限后主动让位给原任务的冷却时间（游戏刻，60 刻 = 3 秒）。 */
@@ -45,7 +49,11 @@ public final class ReflexConfig {
             boolean enableVitalSurvival,
             boolean enableToolDurabilityGuard,
             boolean enableShieldBlock,
-            boolean enableEmergencyWall) {
+            boolean enableEmergencyWall,
+            int autoEatHungerThreshold,
+            boolean enableMiningTierGuard,
+            boolean enableAmbientPresence,
+            int idleAutonomyTicks) {
 
         public static final Snapshot DEFAULTS = new Snapshot(
                 DEFAULT_LOW_HEALTH_RATIO,
@@ -58,7 +66,31 @@ public final class ReflexConfig {
                 true,
                 true,
                 true,
-                true);
+                true,
+                DEFAULT_AUTO_EAT_HUNGER_THRESHOLD,
+                true,
+                true,
+                DEFAULT_IDLE_AUTONOMY_TICKS);
+
+        /** 向后兼容的 11 参构造器：新字段沿用默认保守值。 */
+        public Snapshot(
+                double lowHealthRatio,
+                double criticalHealthRatio,
+                double lowHealthHostileRadius,
+                int toolDurabilityThreshold,
+                int maxReflexHoldTicks,
+                int reflexCooldownTicks,
+                boolean enableFireLavaEscape,
+                boolean enableVitalSurvival,
+                boolean enableToolDurabilityGuard,
+                boolean enableShieldBlock,
+                boolean enableEmergencyWall) {
+            this(lowHealthRatio, criticalHealthRatio, lowHealthHostileRadius,
+                    toolDurabilityThreshold, maxReflexHoldTicks, reflexCooldownTicks,
+                    enableFireLavaEscape, enableVitalSurvival, enableToolDurabilityGuard,
+                    enableShieldBlock, enableEmergencyWall,
+                    DEFAULT_AUTO_EAT_HUNGER_THRESHOLD, true, true, DEFAULT_IDLE_AUTONOMY_TICKS);
+        }
 
         public Snapshot {
             lowHealthRatio = clamp(lowHealthRatio, 0.1, 0.95);
@@ -67,6 +99,8 @@ public final class ReflexConfig {
             toolDurabilityThreshold = Math.max(1, Math.min(toolDurabilityThreshold, 500));
             maxReflexHoldTicks = Math.max(20, Math.min(maxReflexHoldTicks, 1200));
             reflexCooldownTicks = Math.max(0, Math.min(reflexCooldownTicks, 600));
+            autoEatHungerThreshold = Math.max(0, Math.min(autoEatHungerThreshold, 19));
+            idleAutonomyTicks = Math.max(0, Math.min(idleAutonomyTicks, 24000));
         }
 
         private static double clamp(double v, double min, double max) {
@@ -162,7 +196,11 @@ public final class ReflexConfig {
                 boolOr(o, "enableVitalSurvival", d.enableVitalSurvival()),
                 boolOr(o, "enableToolDurabilityGuard", d.enableToolDurabilityGuard()),
                 boolOr(o, "enableShieldBlock", d.enableShieldBlock()),
-                boolOr(o, "enableEmergencyWall", d.enableEmergencyWall()));
+                boolOr(o, "enableEmergencyWall", d.enableEmergencyWall()),
+                intOr(o, "autoEatHungerThreshold", d.autoEatHungerThreshold()),
+                boolOr(o, "enableMiningTierGuard", d.enableMiningTierGuard()),
+                boolOr(o, "enableAmbientPresence", d.enableAmbientPresence()),
+                intOr(o, "idleAutonomyTicks", d.idleAutonomyTicks()));
     }
 
     public static JsonObject toJson(Snapshot s) {
@@ -178,6 +216,10 @@ public final class ReflexConfig {
         o.addProperty("enableToolDurabilityGuard", s.enableToolDurabilityGuard());
         o.addProperty("enableShieldBlock", s.enableShieldBlock());
         o.addProperty("enableEmergencyWall", s.enableEmergencyWall());
+        o.addProperty("autoEatHungerThreshold", s.autoEatHungerThreshold());
+        o.addProperty("enableMiningTierGuard", s.enableMiningTierGuard());
+        o.addProperty("enableAmbientPresence", s.enableAmbientPresence());
+        o.addProperty("idleAutonomyTicks", s.idleAutonomyTicks());
         return o;
     }
 
