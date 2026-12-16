@@ -128,9 +128,11 @@ public final class ProfileFormPanel {
     /** 滚动根:表单行(进裁剪区,可上下滚);固定根:结果胶囊/按钮行(不动)。 */
     private final UiRoot ui = new UiRoot();
     private final UiRoot fixedUi = new UiRoot();
+    /** 正在编辑的档案 id(新建时为 {@code null}),用于连通性检测时定位该档案独立 key。 */
+    private final String editId;
     private final Consumer<Draft> onSave;
     private final Runnable onCancel;
-    /** 换到另一个厂家时,表单上的 key 换成这个厂家已存的(key 按厂家存,不跟着档案走);没存过是空串。 */
+    /** 换到另一个厂家时,若草稿尚未填独立 key,自动带出该厂家的公共 key;没存过是空串。 */
     private final java.util.function.Function<String, String> keyOf;
 
     /** 表单行装不下卡片时整体上下位移(记账在 {@link ScrollBox})。 */
@@ -171,6 +173,12 @@ public final class ProfileFormPanel {
 
     public ProfileFormPanel(Consumer<Draft> onSave, Runnable onCancel,
                             java.util.function.Function<String, String> keyOf) {
+        this(null, onSave, onCancel, keyOf);
+    }
+
+    public ProfileFormPanel(String editId, Consumer<Draft> onSave, Runnable onCancel,
+                            java.util.function.Function<String, String> keyOf) {
+        this.editId = editId;
         this.onSave = onSave;
         this.onCancel = onCancel;
         this.keyOf = keyOf;
@@ -502,10 +510,14 @@ public final class ProfileFormPanel {
         return api == null ? 0 : api.ordinal();
     }
 
-    /** 厂家变了:型号换成该厂家第一个能调工具的,思考回自动,地址与厂家专属的覆盖项清空回目录缺省。 */
+    /** 厂家变了:型号换成该厂家第一个能调工具的,思考回自动,地址与厂家专属的覆盖项清空回目录缺省。已手填独立 key 时保留不覆盖。 */
     private void adaptToVendor(String vendorId) {
+        String previousVendor = draft.provider;
         draft.provider = vendorId;
-        draft.apiKey = keyOf.apply(vendorId);
+        String prevDefault = previousVendor == null || previousVendor.isBlank() ? "" : nz(keyOf.apply(previousVendor));
+        if (draft.apiKey == null || draft.apiKey.isBlank() || draft.apiKey.equals(prevDefault)) {
+            draft.apiKey = nz(keyOf.apply(vendorId));
+        }
         draft.protocol = ConnectionProfile.CUSTOM.equals(vendorId) ? Api.CHAT.id() : "";
         draft.compat = null;
         ClientLibraries.Vendor vendor = vendor(vendorId);
@@ -674,6 +686,9 @@ public final class ProfileFormPanel {
         checkButton.setLabel(t(ModLanguageData.Keys.GUI_PROVIDERS_CHECKING));
         resultAlert.show(InlineAlert.Severity.INFO, t(ModLanguageData.Keys.GUI_PROVIDERS_CHECKING));
         JsonObject body = new JsonObject();
+        if (editId != null && !editId.isBlank()) {
+            body.addProperty("id", editId);
+        }
         body.add("draft", ProviderLibrary.profileToJson(draft.toProfile()));
         body.addProperty("key", draft.apiKey);
         ClientCompanions.library().request(LibraryDesk.PROVIDER_CHECK, LibraryDesk.RUN, body, checkReply.take(this::settleCheck));

@@ -175,8 +175,23 @@ public final class ClientLibraries {
 
     /** 这个服务商他自己的 key;没存过是空串。 */
     public static String mineKey(String service) {
+        if (service == null || service.isBlank()) {
+            return "";
+        }
         return keys().stream().filter(k -> k.service().equals(service)).map(KeyRow::mine)
                 .filter(java.util.Objects::nonNull).findFirst().orElse("");
+    }
+
+    /** 这份模型档案在本地钥匙串里生效的 key:先找档案独立 key,再向后兼容回退到服务商公共 key;都没存过是空串。 */
+    public static String providerKey(String profileId, String provider) {
+        String ownService = ProviderLibrary.keyService(profileId);
+        if (ownService != null) {
+            String own = mineKey(ownService);
+            if (!own.isEmpty()) {
+                return own;
+            }
+        }
+        return mineKey(provider);
     }
 
     /**

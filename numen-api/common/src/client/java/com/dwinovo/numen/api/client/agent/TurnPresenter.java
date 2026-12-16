@@ -39,7 +39,9 @@ final class TurnPresenter {
     private final UUID entityUuid;
     /** 内核此刻的快照:打字机看"是不是在等模型",说话位看"是不是在输出"。 */
     private final Supplier<LoopStatus> status;
-    /** 人设名(可空);说话人显示名的第一优先。 */
+    /** 主人给同伴取的自定义名(可空);说话人显示名的第一优先。 */
+    private final Supplier<String> companionName;
+    /** 人设名(可空);自定义名缺失时退回它,作为说话人显示名的第二优先。 */
     private final Supplier<String> personaName;
 
     /**
@@ -66,8 +68,14 @@ final class TurnPresenter {
 
     TurnPresenter(UUID entityUuid, Supplier<LoopStatus> status, Supplier<String> personaName,
                   Consumer<Boolean> speakingSink) {
+        this(entityUuid, status, () -> NumenRoster.instance().name(entityUuid), personaName, speakingSink);
+    }
+
+    TurnPresenter(UUID entityUuid, Supplier<LoopStatus> status, Supplier<String> companionName,
+                  Supplier<String> personaName, Consumer<Boolean> speakingSink) {
         this.entityUuid = entityUuid;
         this.status = status;
+        this.companionName = companionName;
         this.personaName = personaName;
         this.speakingSink = speakingSink;
     }
@@ -109,12 +117,17 @@ final class TurnPresenter {
         streamToChat();
     }
 
-    /** 说话人显示名:人设名优先,否则花名册名。 */
+    /** 说话人显示名:自定义同伴名优先,缺失/空白时退回人设名,两者都没有就用 UUID 兜底(绝不显示 "null")。 */
     String speakerName() {
-        String persona = personaName.get();
-        return persona != null && !persona.isBlank()
-                ? persona
-                : String.valueOf(NumenRoster.instance().name(entityUuid));
+        String custom = companionName == null ? null : companionName.get();
+        if (custom != null && !custom.isBlank()) {
+            return custom.strip();
+        }
+        String persona = personaName == null ? null : personaName.get();
+        if (persona != null && !persona.isBlank()) {
+            return persona.strip();
+        }
+        return entityUuid.toString();
     }
 
     // ---- 一次调模型 ----

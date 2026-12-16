@@ -147,4 +147,36 @@ class ProviderLibraryTest {
         assertTrue(library.list().isEmpty());
         assertTrue(Files.exists(file), "服务器上的内置文件不动");
     }
+
+    @Test
+    void eachProfileCanHaveItsOwnApiKeyWithoutOverwritingSiblingsOrFallingBackWrongly() throws IOException {
+        ProviderLibrary library = fresh();
+        ProviderLibrary.Entry gpt = library.create("gpt", new ConnectionProfile("custom", "chat", "gpt-6.2-sol",
+                null, "https://catbee.online/v1", null, null, 0, null, 0, null, 0, 0));
+        ProviderLibrary.Entry qwen = library.create("QWEN", new ConnectionProfile("custom", "chat", "qwen4-35b-a3b",
+                null, "https://models.hunnu.edu.cn/v1", null, null, 0, null, 0, null, 0, 0));
+
+        // 公共厂商 key 作为兜底
+        keys.put("custom", "sk-shared-custom");
+        assertEquals("sk-shared-custom", library.key(gpt.id()));
+        assertEquals("sk-shared-custom", library.key(qwen.id()));
+
+        // 为 gpt 与 QWEN 分别指定独立 key，互不干扰且优先于公共 key
+        keys.put(ProviderLibrary.keyService(gpt.id()), "sk-catbee-gpt");
+        keys.put(ProviderLibrary.keyService(qwen.id()), "sk-hunnu-qwen");
+        assertEquals("sk-catbee-gpt", library.key(gpt.id()));
+        assertEquals("sk-catbee-gpt", library.resolve(gpt.id()).apiKey());
+        assertEquals("sk-hunnu-qwen", library.key(qwen.id()));
+        assertEquals("sk-hunnu-qwen", library.resolve(qwen.id()).apiKey());
+        assertEquals("sk-shared-custom", keys.get("custom"), "公共厂商 key 不被覆盖");
+
+        // 档案 JSON 文件中不包含明文 key
+        Path gptFile = dir.resolve("client").resolve("provider").resolve("my").resolve("gpt.json");
+        assertFalse(Files.readString(gptFile).contains("sk-catbee-gpt"));
+
+        // 删除档案时同步清理该档案独立 key，不影响同厂商另一档案
+        library.remove(gpt.id());
+        assertNull(keys.get(ProviderLibrary.keyService(gpt.id())));
+        assertEquals("sk-hunnu-qwen", library.key(qwen.id()));
+    }
 }
