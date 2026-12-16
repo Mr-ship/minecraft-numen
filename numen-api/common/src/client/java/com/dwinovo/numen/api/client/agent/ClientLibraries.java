@@ -19,6 +19,7 @@ import com.google.gson.JsonObject;
 
 import java.util.ArrayList;
 import java.util.List;
+import java.util.Objects;
 
 /**
  * 这台电脑上那几种库在界面眼里的样子:{@link LibraryTables} 里最近一次读到的整表,读成界面直接用的小记录。
@@ -590,15 +591,19 @@ public final class ClientLibraries {
 
     // ---- 外接大脑宿主 ----
 
-    /** 管理员看到的宿主整份状态;别人读到的表是空的,{@link #mcpServer} 给 {@code null}。 */
+    /**
+     * 管理员看到的宿主整份状态;别人读到的表是空的,{@link #mcpServer} 给 {@code null}。
+     * {@code externalCompanions} 为 {@code null} = 未限制/全部接管;非 {@code null} 是不可变白名单(含空数组)。
+     */
     public record McpServerState(boolean enabled, String host, int port, boolean lanExposed,
-                                 int callTimeoutSeconds, List<String> hiddenTools,
+                                 int callTimeoutSeconds, List<String> hiddenTools, List<String> externalCompanions,
                                  String endpoint, String clientName, long lastActivityMs, String lastError) {
 
         /** 要不要重搭界面看这个:不含谁连着、多久前活跃、起服失败这些随时在变的状态。 */
         public boolean sameConfig(McpServerState other) {
             return other != null && enabled == other.enabled && host.equals(other.host) && port == other.port
-                    && callTimeoutSeconds == other.callTimeoutSeconds && hiddenTools.equals(other.hiddenTools);
+                    && callTimeoutSeconds == other.callTimeoutSeconds && hiddenTools.equals(other.hiddenTools)
+                    && Objects.equals(externalCompanions, other.externalCompanions);
         }
     }
 
@@ -610,8 +615,14 @@ public final class ClientLibraries {
         JsonObject o = rows.get(0).getAsJsonObject();
         List<String> hidden = new ArrayList<>();
         o.getAsJsonArray("hiddenTools").forEach(t -> hidden.add(t.getAsString()));
+        List<String> externalCompanions = null;
+        if (o.has("externalCompanions") && o.get("externalCompanions").isJsonArray()) {
+            List<String> parsed = new ArrayList<>();
+            o.getAsJsonArray("externalCompanions").forEach(t -> parsed.add(t.getAsString()));
+            externalCompanions = List.copyOf(parsed);   // 不可变副本
+        }
         return new McpServerState(o.get("enabled").getAsBoolean(), text(o, "host"), o.get("port").getAsInt(),
-                o.get("lanExposed").getAsBoolean(), o.get("callTimeoutSeconds").getAsInt(), hidden,
+                o.get("lanExposed").getAsBoolean(), o.get("callTimeoutSeconds").getAsInt(), hidden, externalCompanions,
                 text(o, "endpoint"), text(o, "clientName"), o.get("lastActivityMs").getAsLong(), text(o, "lastError"));
     }
 

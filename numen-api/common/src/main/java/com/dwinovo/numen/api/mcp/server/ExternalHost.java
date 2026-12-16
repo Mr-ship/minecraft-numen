@@ -3,6 +3,7 @@ package com.dwinovo.numen.api.mcp.server;
 import com.dwinovo.numen.api.agent.tool.NumenTool;
 import com.dwinovo.numen.api.agent.tool.ToolHints;
 import com.dwinovo.numen.api.permission.ConsentAnswer;
+import com.dwinovo.numen.mcp.server.McpConfig;
 import com.dwinovo.numen.mcp.server.McpHost;
 import com.dwinovo.numen.mcp.server.McpToken;
 import com.google.gson.Gson;
@@ -18,8 +19,10 @@ import java.util.ArrayList;
 import java.util.Comparator;
 import java.util.List;
 import java.util.Map;
+import java.util.Objects;
 import java.util.UUID;
 import java.util.concurrent.TimeUnit;
+import java.util.function.Supplier;
 
 /**
  * 外接大脑在游戏里的那一头:{@link McpHost} 的实现。MCP 端点(协议、传输、认人、限流、审计)在 {@code mcp} 模块,不认识同伴;
@@ -52,6 +55,7 @@ public final class ExternalHost implements McpHost {
     private final ExternalHands hands;
     private final McpChannels channels;
     private final String version;
+    private final Supplier<McpConfig> config;
     private final Gson gson = new Gson();
     private final byte[] icon = loadIcon();
 
@@ -59,9 +63,18 @@ public final class ExternalHost implements McpHost {
      * @param version Numen API 这个模组的版本,serverInfo 里报
      */
     ExternalHost(ExternalHands hands, McpChannels channels, String version) {
+        this(hands, channels, version, McpConfig::disabledDefault);
+    }
+
+    /**
+     * @param version Numen API 这个模组的版本,serverInfo 里报
+     * @param config  实时读取端点配置(含 {@code external_companions} 白名单)
+     */
+    ExternalHost(ExternalHands hands, McpChannels channels, String version, Supplier<McpConfig> config) {
         this.hands = hands;
         this.channels = channels;
         this.version = version;
+        this.config = Objects.requireNonNull(config, "config");
     }
 
     private static byte[] loadIcon() {
@@ -275,7 +288,9 @@ public final class ExternalHost implements McpHost {
     public Result call(McpToken who, String tool, String argsJson, int timeoutSeconds, Progress progress)
             throws Exception {
         JsonObject args = JsonParser.parseString(argsJson).getAsJsonObject();
-        Call call = new Call(who, hands, channels, args, timeoutSeconds);
+        McpConfig currentConfig = config.get();
+        Call call = new Call(who, hands, channels, currentConfig == null ? McpConfig.disabledDefault() : currentConfig,
+                args, timeoutSeconds);
         if (who.role() == McpToken.Role.CHANNEL) {
             return switch (tool) {
                 case "list_companions" -> call.listCompanions();
@@ -302,14 +317,18 @@ public final class ExternalHost implements McpHost {
         private final McpToken token;
         private final ExternalHands hands;
         private final McpChannels channels;
+        private final McpConfig config;
         private final JsonObject args;
         private final int timeoutSeconds;
         private UUID target;
+        private String rejectedReason;
 
-        Call(McpToken token, ExternalHands hands, McpChannels channels, JsonObject args, int timeoutSeconds) {
+        Call(McpToken token, ExternalHands hands, McpChannels channels, McpConfig config,
+             JsonObject args, int timeoutSeconds) {
             this.token = token;
             this.hands = hands;
             this.channels = channels;
+            this.config = config;
             this.args = args;
             this.timeoutSeconds = timeoutSeconds;
         }
@@ -318,10 +337,21 @@ public final class ExternalHost implements McpHost {
             return new Result(List.of(text), error, target);
         }
 
-        /** 作用域管得着的、此刻在世界里的同伴。 */
-        private List<ExternalHands.Companion> visible() throws Exception {
+        /** 令牌作用域管得着的、此刻在世界里的同伴。 */
+        private List<ExternalHands.Companion> scopeVisible() throws Exception {
             return ExternalBrain.await(hands, hands.companions()).stream()
                     .filter(c -> token.scope().covers(c.uuid())).toList();
+        }
+
+        /** 外接大脑白名单校验(仅约束 BRAIN 令牌;CHANNEL 令牌只给内置大脑传话,不受限制)。 */
+        private boolean allowedByExternalConfig(ExternalHands.Companion c) {
+            return token.role() != McpToken.Role.BRAIN
+                    || config.allowsExternalCompanion(c.uuid(), c.name());
+        }
+
+        /** 作用域与外接大脑白名单共同允许的、此刻在世界里的同伴。 */
+        private List<ExternalHands.Companion> visible() throws Exception {
+            return scopeVisible().stream().filter(this::allowedByExternalConfig).toList();
         }
 
         Result listCompanions() throws Exception {
@@ -344,6 +374,9 @@ public final class ExternalHost implements McpHost {
             if (name.isEmpty()) {
                 return text("create_companion needs a 'name' (3–16 letters, digits, or underscore)", true);
             }
+            if (config.restrictsExternalCompanions() && !config.allowsExternalCompanion(null, name)) {
+                return text("companion '" + name + "' is not in external_companions allowlist — cannot summon a companion outside the allowlist", true);
+            }
             boolean ok = ExternalBrain.await(hands, hands.create(name));
             if (!ok) {
                 return text("could not summon — the owner has to be in the game", true);
@@ -355,7 +388,7 @@ public final class ExternalHost implements McpHost {
         Result delete() throws Exception {
             UUID companion = resolve();
             if (companion == null) {
-                return text("no such companion — call list_companions to see valid names/ids", true);
+                return missingOrRejected("no such companion — call list_companions to see valid names/ids");
             }
             boolean ok = ExternalBrain.await(hands, hands.delete(companion));
             return text(ok ? "dismissed " + companion + " — it drops its inventory, armor and accessories and is gone for good"
@@ -366,7 +399,7 @@ public final class ExternalHost implements McpHost {
         Result getEvents() throws Exception {
             UUID companion = resolve();
             if (companion == null) {
-                return text("get_events needs a 'companion' argument (a name or id from list_companions)", true);
+                return missingOrRejected("get_events needs a 'companion' argument (a name or id from list_companions)");
             }
             return body(ExternalBrain.events(hands, companion, waitSeconds()));
         }
@@ -376,7 +409,7 @@ public final class ExternalHost implements McpHost {
             UUID companion = resolve();
             String words = string("text").trim();
             if (companion == null || words.isEmpty()) {
-                return text("send needs a 'companion' (name or id from list_companions) and a non-empty 'text'", true);
+                return missingOrRejected("send needs a 'companion' (name or id from list_companions) and a non-empty 'text'");
             }
             boolean ok = ExternalBrain.await(hands, hands.hear(companion, words, channel));
             return text(ok ? "sent — her answer comes back through get_replies" : "could not send to her", !ok);
@@ -395,7 +428,7 @@ public final class ExternalHost implements McpHost {
         Result answerConsent() throws Exception {
             UUID companion = resolve();
             if (companion == null || !args.has("id") || !args.has("decision")) {
-                return text("answer_consent needs 'companion', 'id' and 'decision' (allow, remember or deny)", true);
+                return missingOrRejected("answer_consent needs 'companion', 'id' and 'decision' (allow, remember or deny)");
             }
             ConsentAnswer.Decision decision = switch (args.get("decision").getAsString()) {
                 case "allow" -> ConsentAnswer.Decision.ALLOW_ONCE;
@@ -415,7 +448,7 @@ public final class ExternalHost implements McpHost {
         Result guide() throws Exception {
             UUID companion = resolve();
             if (companion == null) {
-                return text("guide needs a 'companion' argument (a name or id from list_companions)", true);
+                return missingOrRejected("guide needs a 'companion' argument (a name or id from list_companions)");
             }
             return body(ExternalBrain.guide(hands, companion));
         }
@@ -423,7 +456,7 @@ public final class ExternalHost implements McpHost {
         Result say() throws Exception {
             UUID companion = resolve();
             if (companion == null) {
-                return text("say needs a 'companion' argument (a name or id from list_companions)", true);
+                return missingOrRejected("say needs a 'companion' argument (a name or id from list_companions)");
             }
             String words = string("text").trim();
             if (words.isEmpty()) {
@@ -437,7 +470,7 @@ public final class ExternalHost implements McpHost {
         Result invoke(String toolName) throws Exception {
             UUID companion = resolve();
             if (companion == null) {
-                return text("this tool needs a 'companion' argument (a name or id from list_companions)", true);
+                return missingOrRejected("this tool needs a 'companion' argument (a name or id from list_companions)");
             }
             JsonObject toolArgs = args.deepCopy();
             toolArgs.remove("companion");
@@ -445,6 +478,10 @@ public final class ExternalHost implements McpHost {
             // 工具在游戏里跑(程序一步步等主线程执行):收尾才到
             String result = running.get(timeoutSeconds, TimeUnit.SECONDS);
             return body(ExternalBrain.afterProgram(hands, companion, result));
+        }
+
+        private Result missingOrRejected(String fallback) {
+            return text(rejectedReason != null ? rejectedReason : fallback, true);
         }
 
         private Result body(ExternalBrain.Body body) {
@@ -463,19 +500,33 @@ public final class ExternalHost implements McpHost {
             return args.has(key) && !args.get(key).isJsonNull() ? args.get(key).getAsString() : "";
         }
 
-        /** 把 {@code companion} 参数(名字或 UUID)解析成这张令牌管得着的、活着的同伴;没有是 null。 */
+        /** 把 {@code companion} 参数(名字或 UUID)解析成这张令牌和白名单共同允许的、活着的同伴;没有或不在白名单是 null。 */
         private UUID resolve() throws Exception {
+            rejectedReason = null;
             String raw = string("companion").trim();
             if (raw.isEmpty()) return null;
-            List<ExternalHands.Companion> list = visible();
+            List<ExternalHands.Companion> scoped = scopeVisible();
+            ExternalHands.Companion matched = matchCompanion(scoped, raw);
+            if (matched == null) {
+                return null;
+            }
+            if (!allowedByExternalConfig(matched)) {
+                rejectedReason = "companion '" + matched.name() + "' (" + matched.uuid()
+                        + ") is not in external_companions allowlist — call list_companions to see companions this external brain may drive";
+                return null;
+            }
+            return found(matched);
+        }
+
+        private static ExternalHands.Companion matchCompanion(List<ExternalHands.Companion> list, String raw) {
             for (ExternalHands.Companion c : list) {
-                if (c.uuid().toString().equalsIgnoreCase(raw)) return found(c);
+                if (c.uuid().toString().equalsIgnoreCase(raw)) return c;
             }
             for (ExternalHands.Companion c : list) {
-                if (c.name().equals(raw)) return found(c);
+                if (c.name().equals(raw)) return c;
             }
             for (ExternalHands.Companion c : list) {
-                if (c.name().equalsIgnoreCase(raw)) return found(c);
+                if (c.name().equalsIgnoreCase(raw)) return c;
             }
             return null;
         }

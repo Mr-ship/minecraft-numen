@@ -11,6 +11,7 @@ import com.dwinovo.numen.api.agent.tool.ToolCall;
 import com.dwinovo.numen.api.agent.tool.ToolHints;
 import com.dwinovo.numen.api.permission.ConsentAnswer;
 import com.dwinovo.numen.mcp.protocol.Content;
+import com.dwinovo.numen.mcp.server.McpConfig;
 import com.dwinovo.numen.mcp.server.McpHost;
 import com.dwinovo.numen.mcp.server.McpToken;
 import com.google.gson.JsonObject;
@@ -351,5 +352,68 @@ class ExternalHostTest {
 
         assertThrows(IllegalStateException.class,
                 () -> ExternalBrain.await(hands, new CompletableFuture<String>()));
+    }
+
+    // ---- 外接大脑白名单 ----
+
+    @Test
+    void externalCompanionsAllowlistFiltersListAndRejectsOutOfScopeCallsByNameOrUuid() throws Exception {
+        McpConfig cfg = McpConfig.disabledDefault().withEnabled(true).withExternalCompanions(List.of("alice"));
+        ExternalHost restricted = new ExternalHost(hands, channels, "9.9.9", () -> cfg);
+
+        McpHost.Result listed = restricted.call(BRAIN, "list_companions", "{}", 5, McpHost.Progress.NONE);
+        assertFalse(listed.error());
+        assertTrue(listed.texts().get(0).contains("alice"), listed.texts().get(0));
+        assertFalse(listed.texts().get(0).contains("bob"), listed.texts().get(0));
+
+        JsonObject sayBobByName = args("companion", "bob");
+        sayBobByName.addProperty("text", "hi");
+        McpHost.Result deniedByName = restricted.call(BRAIN, "say", sayBobByName.toString(), 5, McpHost.Progress.NONE);
+        assertTrue(deniedByName.error());
+        assertTrue(deniedByName.texts().get(0).contains("external_companions"), deniedByName.texts().get(0));
+
+        JsonObject pollBobByUuid = args("companion", BOB.toString());
+        pollBobByUuid.addProperty("wait_seconds", 0);
+        McpHost.Result deniedByUuid = restricted.call(BRAIN, "get_events", pollBobByUuid.toString(), 5, McpHost.Progress.NONE);
+        assertTrue(deniedByUuid.error());
+        assertTrue(deniedByUuid.texts().get(0).contains("external_companions"), deniedByUuid.texts().get(0));
+
+        McpHost.Result deniedGuide = restricted.call(BRAIN, "guide", args("companion", "bob").toString(), 5, McpHost.Progress.NONE);
+        assertTrue(deniedGuide.error());
+
+        McpHost.Result deniedDelete = restricted.call(BRAIN, "delete_companion", args("companion", "bob").toString(), 5, McpHost.Progress.NONE);
+        assertTrue(deniedDelete.error());
+
+        McpHost.Result deniedTool = restricted.call(BRAIN, "Lua", args("companion", "bob").toString(), 5, McpHost.Progress.NONE);
+        assertTrue(deniedTool.error());
+
+        McpHost.Result deniedCreate = restricted.call(BRAIN, "create_companion", args("name", "carol").toString(), 5, McpHost.Progress.NONE);
+        assertTrue(deniedCreate.error());
+        assertTrue(deniedCreate.texts().get(0).contains("external_companions"), deniedCreate.texts().get(0));
+
+        JsonObject sayAlice = args("companion", "alice");
+        sayAlice.addProperty("text", "hello");
+        McpHost.Result allowed = restricted.call(BRAIN, "say", sayAlice.toString(), 5, McpHost.Progress.NONE);
+        assertFalse(allowed.error());
+        assertEquals(List.of(ALICE + ":hello"), hands.said);
+    }
+
+    @Test
+    void externalCompanionsAllowlistMatchesUuidAndEmptyArrayBlocksAllBrainsButNotChannels() throws Exception {
+        McpConfig uuidCfg = McpConfig.disabledDefault().withEnabled(true)
+                .withExternalCompanions(List.of(BOB.toString().toUpperCase()));
+        ExternalHost byUuid = new ExternalHost(hands, channels, "9.9.9", () -> uuidCfg);
+        String listed = byUuid.call(BRAIN, "list_companions", "{}", 5, McpHost.Progress.NONE).texts().get(0);
+        assertTrue(listed.contains("bob") && !listed.contains("alice"), listed);
+
+        McpConfig emptyCfg = McpConfig.disabledDefault().withEnabled(true).withExternalCompanions(List.of());
+        ExternalHost blockAll = new ExternalHost(hands, channels, "9.9.9", () -> emptyCfg);
+        String emptyListed = blockAll.call(BRAIN, "list_companions", "{}", 5, McpHost.Progress.NONE).texts().get(0);
+        assertFalse(emptyListed.contains("alice") || emptyListed.contains("bob"), emptyListed);
+        assertTrue(blockAll.call(BRAIN, "guide", args("companion", "alice").toString(), 5, McpHost.Progress.NONE).error());
+
+        McpToken channel = token(McpToken.Role.CHANNEL, McpToken.Scope.ALL);
+        String channelListed = blockAll.call(channel, "list_companions", "{}", 5, McpHost.Progress.NONE).texts().get(0);
+        assertTrue(channelListed.contains("alice") && channelListed.contains("bob"), channelListed);
     }
 }

@@ -761,6 +761,8 @@ public final class ModLanguageData {
         adder.add("numen.brain.timeout", "Timeout (s)");
         adder.add("numen.brain.hidden_tools", "Hidden tools");
         adder.add("numen.brain.hidden_hint", "comma separated");
+        adder.add("numen.brain.external_companions", "External companions");
+        adder.add("numen.brain.external_companions_hint", "Names or UUIDs, comma-separated (empty = all)");
         adder.add("numen.brain.save", "Save");
         adder.add("numen.brain.save_restart", "Save & restart");
         adder.add("numen.brain.saved", "✔ Saved");
@@ -1593,6 +1595,8 @@ public final class ModLanguageData {
         adder.add("numen.brain.timeout", "调用超时(秒)");
         adder.add("numen.brain.hidden_tools", "不暴露的工具");
         adder.add("numen.brain.hidden_hint", "逗号分隔");
+        adder.add("numen.brain.external_companions", "外接大脑同伴白名单");
+        adder.add("numen.brain.external_companions_hint", "同伴名或 UUID，逗号分隔（留空=全部）");
         adder.add("numen.brain.save", "保存");
         adder.add("numen.brain.save_restart", "保存并重启服务");
         adder.add("numen.brain.saved", "✔ 已保存");

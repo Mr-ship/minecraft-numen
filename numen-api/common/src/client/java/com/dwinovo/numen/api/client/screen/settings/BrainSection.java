@@ -23,6 +23,7 @@ import com.dwinovo.numen.api.mcp.server.McpAccessPrompt;
 import com.dwinovo.numen.api.mind.LibraryDesk;
 import com.dwinovo.numen.mcp.server.McpConfig;
 import com.google.gson.JsonArray;
+import com.google.gson.JsonNull;
 import com.google.gson.JsonObject;
 import net.minecraft.client.Minecraft;
 import net.minecraft.client.resources.language.I18n;
@@ -33,11 +34,11 @@ import net.minecraft.client.resources.language.I18n;
  *   <li>总开关一组:开着时开关左边报一句接上没接上(等待接入,或者谁在用、多久前动过);</li>
  *   <li>"连接"一组:地址(右边的值与一枚复制钮)、访问令牌(令牌不在这里——它们是主人在游戏里用 {@code /numen token} 发的,
  *       每张带着主人、作用域和身份,所以这一行只告诉人去哪发);</li>
- *   <li>"高级设置"一组:点开在原地展开端口、允许局域网、调用超时、不暴露的工具与保存;</li>
+ *   <li>"高级设置"一组:点开在原地展开端口、允许局域网、调用超时、不暴露的工具、外接大脑同伴白名单与保存;</li>
  *   <li>底部一条:复制接入提示词。</li>
  * </ul>
  *
- * <p>端口、局域网、超时、不暴露的工具是草稿,保存才落地:没改过的项跟着服务端的配置走,改过的记在这一页上,保存成功后交回配置。
+ * <p>端口、局域网、超时、不暴露的工具、外接大脑同伴白名单是草稿,保存才落地:没改过的项跟着服务端的配置走,改过的记在这一页上,保存成功后交回配置。
  * 总开关拨了就生效。这一页开着时每两秒向服务端要一次最新的状态。
  */
 final class BrainSection extends SectionPage {
@@ -46,19 +47,19 @@ final class BrainSection extends SectionPage {
     private static final int TEXT_FIELD_W = 132;
     private static final int SAVE_H = 16;
 
-    /** 高级设置里的三个输入框:要接键盘,是控件,每帧摆到各自那一行上。 */
+    /** 高级设置里的四个输入框:要接键盘,是控件,每帧摆到各自那一行上。 */
     private final UiRoot ui = new UiRoot();
     private final UiRoot fixedUi = new UiRoot();
     private final Scroller scroller = new Scroller();
     /** 回执(已复制、已保存)。 */
     private final InlineAlert notice = fixedUi.add(new InlineAlert());
-    private final TextField portField, timeoutField, hiddenField;
+    private final TextField portField, timeoutField, hiddenField, externalCompanionsField;
 
     private boolean advancedOpen;
     /** 这一帧高级设置露出了多少(0 到 1):没全开时里面的输入框不接点击。 */
     private float advancedShown;
     /** 草稿;{@code null} = 这一项跟着配置走(刚进来,以及保存成功之后)。 */
-    private String portText, timeoutText, hiddenText;
+    private String portText, timeoutText, hiddenText, externalCompanionsText;
     private Boolean lanOn;
     /** 输入框里摆着的是哪一份配置;配置变了而这一项没有草稿,框里的字跟着换。 */
     private ClientLibraries.McpServerState shownFor;
@@ -81,12 +82,15 @@ final class BrainSection extends SectionPage {
         hiddenField = ui.add(new TextField("", v -> {
             if (!filling) hiddenText = v;
         }).placeholder(t("numen.brain.hidden_hint")));
+        externalCompanionsField = ui.add(new TextField("", v -> {
+            if (!filling) externalCompanionsText = v;
+        }).placeholder(t("numen.brain.external_companions_hint")));
     }
 
     @Override String title() { return t("numen.settings.nav.brain"); }
 
     @Override void entered() {
-        portText = timeoutText = hiddenText = null;
+        portText = timeoutText = hiddenText = externalCompanionsText = null;
         lanOn = null;
         shownFor = null;
         ClientCompanions.library().ask(LibraryDesk.MCP_SERVER);
@@ -106,6 +110,10 @@ final class BrainSection extends SectionPage {
         if (portText == null) portField.setValue(String.valueOf(st.port()));
         if (timeoutText == null) timeoutField.setValue(String.valueOf(st.callTimeoutSeconds()));
         if (hiddenText == null) hiddenField.setValue(String.join(", ", st.hiddenTools()));
+        if (externalCompanionsText == null) {
+            externalCompanionsField.setValue(st.externalCompanions() == null ? ""
+                    : String.join(", ", st.externalCompanions()));
+        }
         filling = false;
     }
 
@@ -187,6 +195,9 @@ final class BrainSection extends SectionPage {
             ay += fieldRow(f, gx, ay, gw, t("numen.brain.timeout"), timeoutField, right, NUM_FIELD_W);
             ay += fieldRow(f, gx, ay, gw, t("numen.brain.hidden_tools"), hiddenField, right,
                     Math.max(40, Math.min(TEXT_FIELD_W, gw - 2 * PageKit.ROW_PAD_X - s.textWidth(t("numen.brain.hidden_tools")) - 8)));
+            String companionsLabel = t("numen.brain.external_companions");
+            ay += fieldRow(f, gx, ay, gw, companionsLabel, externalCompanionsField, right,
+                    Math.max(40, Math.min(TEXT_FIELD_W, gw - 2 * PageKit.ROW_PAD_X - s.textWidth(companionsLabel) - 8)));
             int saveY = ay;
             ay += PageKit.row(f, gx, ay, gw, null, null, 0, RowPlace.LAST);
             String saveLabel = saveLabel(st);
@@ -211,7 +222,7 @@ final class BrainSection extends SectionPage {
     private int advancedHeight(Frame f, int gw, boolean lan) {
         int warn = lan ? com.dwinovo.numen.api.client.ui.TextWrap.wrap(t("numen.brain.lan_warn"), gw - 2 * PageKit.ROW_PAD_X,
                 f.surface()::textWidth, 0).size() * 11 + 4 : 0;
-        return PageKit.ROW_H * 5 + warn;
+        return PageKit.ROW_H * 6 + warn;
     }
 
     /** 一行名字加一个输入框:框的右缘在 {@code right}、宽 {@code fw}。返回行高。 */
@@ -265,6 +276,19 @@ final class BrainSection extends SectionPage {
         body.addProperty("port", portValue());
         body.addProperty("callTimeoutSeconds", Math.max(1, timeout));
         body.add("hiddenTools", hidden);
+        // 没编辑过白名单框就不带这个字段:服务端原样保留用户手写在 mcp_server.json 里的配置(含显式 [])
+        if (externalCompanionsText != null) {
+            JsonArray external = new JsonArray();
+            for (String piece : externalCompanionsText.split("[,，]")) {
+                String name = piece.strip();
+                if (!name.isEmpty()) external.add(name);
+            }
+            if (external.size() == 0) {
+                body.add("externalCompanions", JsonNull.INSTANCE);   // 留空 = 不限制/全部接管
+            } else {
+                body.add("externalCompanions", external);
+            }
+        }
         ClientCompanions.library().put(LibraryDesk.MCP_SERVER, body, this::settleSave);
     }
 
@@ -278,7 +302,7 @@ final class BrainSection extends SectionPage {
     /** 服务端答了保存:办成,草稿作废、配置重新成为真源;没办成(最常见是端口被占),话挂在端口那个框上。 */
     private void settleSave(LibraryTables.Reply reply) {
         if (reply.ok()) {
-            portText = timeoutText = hiddenText = null;
+            portText = timeoutText = hiddenText = externalCompanionsText = null;
             lanOn = null;
             shownFor = null;
             notice.show(InlineAlert.Severity.SUCCESS, t("numen.brain.saved"), 2_000);

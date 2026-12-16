@@ -70,6 +70,7 @@ class ExternalBrainOnClientTest {
 
     private static final UUID OWNER = UUID.fromString("00000000-0000-0000-0000-00000000000a");
     private static final UUID HER = UUID.fromString("00000000-0000-0000-0000-0000000000c1");
+    private static final UUID OTHER = UUID.fromString("00000000-0000-0000-0000-0000000000c2");
 
     /** 按事先排好的回复答的"模型":记下每次收到的请求;{@code holding} 时回复先扣着,等 {@link #release}。 */
     private static final class Scripted implements Mind {
@@ -148,26 +149,32 @@ class ExternalBrainOnClientTest {
     private Seats seats;
     private SeatPipe pipe;
     private Scripted model;
+    private Scripted otherModel;
     private ClientBrains brains;
     private ConsentVenues venues;
     private McpMode mode;
     private LoopHost host;
+    private volatile List<ExternalHands.Companion> roster = List.of(new ExternalHands.Companion(HER, "Her"));
     private final List<McpClient> clients = new ArrayList<>();
     private int port;
 
     @BeforeEach
     void seat() throws Exception {
-        world = new StubSeatWorld().createdBy(HER, OWNER);
+        world = new StubSeatWorld().createdBy(HER, OWNER).createdBy(OTHER, OWNER);
         seats = new Seats(world, THREADS);
         pipe = SeatPipe.connect(seats, OWNER, clientMain::add, THREADS);
         model = new Scripted();
+        otherModel = new Scripted();
+        roster = List.of(new ExternalHands.Companion(HER, "Her"));
         Io io = NumenIo.inline("test");
         Home library = new Home(dir.resolve("library"), io);
         LibraryHub hub = LibraryHub.local(library, Switches.inMemory(), List.of(), Set.of());
         venues = new ConsentVenues((companion, id, decision, note) -> answered.add(companion + "#" + id + ":" + decision + ":" + note));
         brains = new ClientBrains(pipe.client(), clientMain::add, companion -> {
-            LoopHost made = new LoopHost(new LoopHost.Parts(companion, OWNER, new Home(dir.resolve("her"), io),
-                    clientMain::add, pipe.client(), model, SCRIPT_ONLY, () -> mode.driving(companion),
+            Scripted chosen = OTHER.equals(companion) ? otherModel : model;
+            String homeName = OTHER.equals(companion) ? "other" : "her";
+            LoopHost made = new LoopHost(new LoopHost.Parts(companion, OWNER, new Home(dir.resolve(homeName), io),
+                    clientMain::add, pipe.client(), chosen, SCRIPT_ONLY, () -> mode.driving(companion),
                     () -> EventQueue.DEFAULT_LEVEL, bound -> "a test persona",
                     hub::library, id -> "主人", "test"));
             made.bind(com.dwinovo.numen.api.mind.Slot.PERSONA,
@@ -175,7 +182,7 @@ class ExternalBrainOnClientTest {
             return made;
         });
         LoopHands hands = new LoopHands(brains, clientMain::add, () -> Thread.currentThread() == testThread, SCRIPT_ONLY,
-                () -> List.of(new ExternalHands.Companion(HER, "Her")), new LoopHands.Actions() {
+                () -> roster, new LoopHands.Actions() {
                     @Override
                     public boolean summon(String name) {
                         summoned.add("+" + name);
@@ -405,5 +412,129 @@ class ExternalBrainOnClientTest {
         wait.addProperty("wait_seconds", 0);
         String replies = call(channel, "get_replies", wait);
         assertTrue(!replies.contains("consent"), "the visit is over, the channel gets nothing more: " + replies);
+    }
+
+    private LoopHost seatOther() throws InterruptedException {
+        roster = List.of(new ExternalHands.Companion(HER, "Her"), new ExternalHands.Companion(OTHER, "Other"));
+        seats.bodyEntered(OTHER);
+        brains.sit(Set.of(HER, OTHER));
+        LoopHost otherHost = brains.get(OTHER);
+        until("other seat is open", () -> otherHost.catalog() != com.dwinovo.numen.api.seat.Catalog.EMPTY);
+        return otherHost;
+    }
+
+    @Test
+    void externalCompanionsAllowlistTakesOnlyListedCompanionAndLeavesOthersOnBuiltInModel() throws Exception {
+        LoopHost otherHost = seatOther();
+        assertTrue(mode.applySettings("127.0.0.1", port, 30, List.of(), List.of("Her")), String.valueOf(mode.lastError()));
+
+        List<String> elicited = new CopyOnWriteArrayList<>();
+        McpClient client = connect(McpToken.Role.BRAIN, request -> {
+            elicited.add(request.message());
+            JsonObject content = new JsonObject();
+            content.addProperty("decision", "allow");
+            return new ElicitResult(ElicitResult.Action.ACCEPT, content);
+        });
+
+        // 白名单内的 Her 被 MCP 接管，面板状态为 Hold.EXTERNAL；名单外的 Other 保持内置大脑，非 Hold.EXTERNAL
+        until("Her is driven externally while Other stays built-in",
+                () -> mode.driving(HER) && host.status().hold() == Hold.EXTERNAL
+                        && !mode.driving(OTHER) && otherHost.status().hold() != Hold.EXTERNAL);
+
+        // 发给 Her 的消息不走内置模型而路由到 MCP；发给 Other 的消息由 Other 自己的内置模型回复
+        model.say("Her不该由内置模型回复");
+        otherModel.say("我是Other的内置模型");
+        host.submitPrompt("给Her的话");
+        otherHost.submitPrompt("给Other的话");
+
+        until("Other answered with its own API model", () -> otherModel.asked.size() == 1);
+        assertTrue(model.asked.isEmpty(), "Her's built-in model must stay paused while driven by MCP");
+
+        JsonObject pollHer = args("wait_seconds", 5);
+        String herEvents = call(client, "get_events", pollHer);
+        assertTrue(herEvents.contains("给Her的话"), herEvents);
+
+        // list_companions 只返回白名单内同伴
+        String listed = call(client, "list_companions", new JsonObject());
+        assertTrue(listed.contains("Her") && !listed.contains("Other"), listed);
+
+        // tools/call 校验：对 Other 按名字与按 UUID 调用均返回错误
+        JsonObject sayOtherByName = new JsonObject();
+        sayOtherByName.addProperty("companion", "Other");
+        sayOtherByName.addProperty("text", "越权说话");
+        CallToolResult deniedName = meanwhile(() -> client.callTool("say", sayOtherByName));
+        assertTrue(deniedName.isError(), "Out-of-allowlist companion by name must be rejected");
+
+        JsonObject pollOtherByUuid = new JsonObject();
+        pollOtherByUuid.addProperty("companion", OTHER.toString());
+        pollOtherByUuid.addProperty("wait_seconds", 0);
+        CallToolResult deniedUuid = meanwhile(() -> client.callTool("get_events", pollOtherByUuid));
+        assertTrue(deniedUuid.isError(), "Out-of-allowlist companion by UUID must be rejected");
+
+        // 权限征询隔离：Other 的征询不发到 MCP 客户端，Her 的征询走 MCP elicitation
+        venues.show(new ConsentVenues.Offer(21, OTHER, "Other", "break dirt", List.of()));
+        for (int i = 0; i < 10; i++) {
+            until("ticks pass", () -> true);
+        }
+        assertTrue(elicited.isEmpty(), "Out-of-allowlist companion must not elicit via MCP");
+
+        venues.show(new ConsentVenues.Offer(22, HER, "Her", "break stone", List.of()));
+        until("Her elicited via MCP", () -> elicited.size() == 1);
+        assertTrue(elicited.get(0).contains("break stone"), elicited.toString());
+    }
+
+    @Test
+    void emptyExternalCompanionsArrayLeavesAllCompanionsOnBuiltInModelAndMissingFieldTakesAll() throws Exception {
+        LoopHost otherHost = seatOther();
+        // 先验证显式空数组 []：两只同伴都不被接管
+        assertTrue(mode.applySettings("127.0.0.1", port, 30, List.of(), List.of()), String.valueOf(mode.lastError()));
+        McpClient client = connect(McpToken.Role.BRAIN, null);
+
+        for (int i = 0; i < 10; i++) {
+            until("ticks pass", () -> true);
+        }
+        assertTrue(!mode.driving(HER) && host.status().hold() != Hold.EXTERNAL);
+        assertTrue(!mode.driving(OTHER) && otherHost.status().hold() != Hold.EXTERNAL);
+        String emptyListed = call(client, "list_companions", new JsonObject());
+        assertTrue(!emptyListed.contains("Her") && !emptyListed.contains("Other"), emptyListed);
+
+        // 热切回 null（模拟字段缺失/向后兼容）：不断线即可立即接管全部同伴
+        assertTrue(mode.applySettings("127.0.0.1", port, 30, List.of(), null), String.valueOf(mode.lastError()));
+        until("legacy null allowlist drives both companions",
+                () -> mode.driving(HER) && host.status().hold() == Hold.EXTERNAL
+                        && mode.driving(OTHER) && otherHost.status().hold() == Hold.EXTERNAL);
+        String allListed = call(client, "list_companions", new JsonObject());
+        assertTrue(allListed.contains("Her") && allListed.contains("Other"), allListed);
+    }
+
+    @Test
+    void externalCompanionsAllowlistByUuidDrivesOnlyMatchingCompanion() throws Exception {
+        LoopHost otherHost = seatOther();
+        assertTrue(mode.applySettings("127.0.0.1", port, 30, List.of(), List.of(HER.toString().toUpperCase())),
+                String.valueOf(mode.lastError()));
+        McpClient client = connect(McpToken.Role.BRAIN, null);
+
+        until("Her is driven by UUID allowlist while Other stays built-in",
+                () -> mode.driving(HER) && host.status().hold() == Hold.EXTERNAL
+                        && !mode.driving(OTHER) && otherHost.status().hold() != Hold.EXTERNAL);
+
+        model.say("Her不该走内置模型");
+        otherModel.say("Other由内置模型回复");
+        host.submitPrompt("按UUID白名单给Her发消息");
+        otherHost.submitPrompt("给名单外Other发消息");
+
+        until("Other answered with its own built-in model", () -> otherModel.asked.size() == 1);
+        assertTrue(model.asked.isEmpty(), "Her's built-in brain must stay paused");
+
+        String herEvents = call(client, "get_events", args("wait_seconds", 5));
+        assertTrue(herEvents.contains("按UUID白名单给Her发消息"), herEvents);
+
+        String listed = call(client, "list_companions", new JsonObject());
+        assertTrue(listed.contains("Her") && !listed.contains("Other"), listed);
+
+        JsonObject guideOther = new JsonObject();
+        guideOther.addProperty("companion", OTHER.toString());
+        CallToolResult denied = meanwhile(() -> client.callTool("guide", guideOther));
+        assertTrue(denied.isError(), "Out-of-allowlist companion must be rejected when allowlist uses UUID");
     }
 }
