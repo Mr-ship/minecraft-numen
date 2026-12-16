@@ -69,6 +69,8 @@ public class NumenMod {
         }
 
         CommonClass.init();
+        ForgeEpicFightCompat.register(MinecraftForge.EVENT_BUS);
+        ForgeClassCompat.register();
         Constants.LOG.info("Numen mod initialised on Forge.");
     }
 

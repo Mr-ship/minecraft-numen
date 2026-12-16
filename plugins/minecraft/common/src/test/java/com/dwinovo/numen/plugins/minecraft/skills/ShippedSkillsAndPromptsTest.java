@@ -114,7 +114,8 @@ class ShippedSkillsAndPromptsTest {
         containsAll(parsed.frontmatter().get("description"), List.of("Load only", "沉浸战斗", "Epic Fight",
                 "classes", "affixes", "bosses", "FTB Quests", "Do not load for casual chat"), "trigger");
         containsAll(parsed.content(), List.of("ClassicFood", "eating heals directly", "stamina", "left Alt",
-                "healer", "adaptor", "master", "eater", "fighter", "词条重铸石", "JEI", "Curios",
+                "healer", "adaptor", "master", "eater", "fighter", "class_enhancement.role.choose",
+                "/numen class", "fight_more:magic_potion", "词条重铸石", "JEI", "Curios",
                 "One or two short spoken sentences", "No customer-service voice", "已接入", "等待指令",
                 "Never boast about invulnerability", "无限闪避"), "immersive-fight");
     }

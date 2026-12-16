@@ -17,6 +17,8 @@ import com.dwinovo.numen.plugins.minecraft.task.survival.SafetyReflexDecisions;
 import com.dwinovo.numen.plugins.minecraft.task.survival.SafetyReflexDecisions.VitalAction;
 import net.minecraft.core.BlockPos;
 import net.minecraft.core.Direction;
+import net.minecraft.core.registries.BuiltInRegistries;
+import net.minecraft.resources.ResourceLocation;
 import net.minecraft.world.entity.Mob;
 import net.minecraft.world.entity.player.Inventory;
 import net.minecraft.world.food.FoodProperties;
@@ -46,15 +48,19 @@ public final class VitalSurvivalChain implements Task, Reflex {
 
     private static final int SHIELD_HOLD_TICKS = 30;
     private static final int WALL_COOLDOWN_TICKS = 60;
+    private static final int HEAL_ITEM_RETRY_TICKS = 40;
+    private static final ResourceLocation MAGIC_POTION_ID = new ResourceLocation("fight_more", "magic_potion");
 
     private boolean active;
     private long heldSince = -1;
     private long cooldownUntil = Long.MIN_VALUE;
     private long lastWallTick = Long.MIN_VALUE;
+    private long lastHealItemTick = Long.MIN_VALUE;
     private Interaction eating;
     private Interaction shielding;
     private int shieldTicksLeft;
     private boolean ateFood;
+    private boolean usedHealItem;
     private boolean raisedShield;
     private boolean placedWall;
 
@@ -95,6 +101,7 @@ public final class VitalSurvivalChain implements Task, Reflex {
             active = true;
             heldSince = now;
             ateFood = false;
+            usedHealItem = false;
             raisedShield = false;
             placedWall = false;
         }
@@ -126,6 +133,15 @@ public final class VitalSurvivalChain implements Task, Reflex {
             return TaskState.RUNNING;
         }
 
+        if (cfg.enableVitalSurvival()
+                && SafetyReflexDecisions.isLowHealth(companion.getHealth(), companion.getMaxHealth(), cfg)) {
+            Item instantHeal = findReadyInstantHealItem(companion, now);
+            if (instantHeal != null) {
+                useInstantHealItem(companion, instantHeal, now);
+                return TaskState.RUNNING;
+            }
+        }
+
         VitalAction action = evaluate(companion, cfg, now);
         companion.controls().releaseAll();
         switch (action) {
@@ -141,6 +157,8 @@ public final class VitalSurvivalChain implements Task, Reflex {
         List<Mob> hostiles = nearbyHostiles(companion, cfg);
         boolean hasHostiles = !hostiles.isEmpty();
         boolean canEatNow = findBestFood(companion) != null;
+        boolean hasInstantHeal = findReadyInstantHealItem(companion, now) != null;
+        boolean canHealNow = canEatNow || hasInstantHeal;
         boolean nearestHoldsAxe = hasHostiles && hostiles.get(0).getMainHandItem().getItem() instanceof AxeItem;
         // 面对卫道士/猪灵蛮兵等持斧怪时不干站举盾吃 5 秒破盾
         boolean hasShield = carriesShield(companion) && !SafetyReflexDecisions.isShieldRiskyAgainstAttacker(nearestHoldsAxe);
@@ -148,7 +166,7 @@ public final class VitalSurvivalChain implements Task, Reflex {
         boolean wallRecently = (now - lastWallTick) < WALL_COOLDOWN_TICKS;
         VitalAction vital = SafetyReflexDecisions.chooseVitalAction(
                 companion.getHealth(), companion.getMaxHealth(),
-                hasHostiles, canEatNow, hasShield, canPlaceWall, wallRecently, cfg);
+                hasHostiles, canHealNow, hasShield, canPlaceWall, wallRecently, cfg);
         if (vital != VitalAction.NONE) {
             return vital;
         }
@@ -299,6 +317,54 @@ public final class VitalSurvivalChain implements Task, Reflex {
         return best;
     }
 
+    /** 零硬依赖识别兼容模组的瞬发治疗道具（例如《沉浸战斗》疗愈师专属无限药水 {@code fight_more:magic_potion}）。 */
+    public static boolean isInstantHealModItem(ResourceLocation itemId) {
+        return MAGIC_POTION_ID.equals(itemId);
+    }
+
+    private Item findReadyInstantHealItem(NumenPlayer companion, long now) {
+        if ((now - lastHealItemTick) < HEAL_ITEM_RETRY_TICKS) {
+            return null;
+        }
+        Item main = checkReadyInstantHeal(companion, companion.getMainHandItem());
+        if (main != null) {
+            return main;
+        }
+        Item off = checkReadyInstantHeal(companion, companion.getOffhandItem());
+        if (off != null) {
+            return off;
+        }
+        Inventory inv = companion.getInventory();
+        for (int i = 0; i < inv.items.size(); i++) {
+            Item found = checkReadyInstantHeal(companion, inv.getItem(i));
+            if (found != null) {
+                return found;
+            }
+        }
+        return null;
+    }
+
+    private static Item checkReadyInstantHeal(NumenPlayer companion, ItemStack stack) {
+        if (stack.isEmpty()) {
+            return null;
+        }
+        Item item = stack.getItem();
+        if (!isInstantHealModItem(BuiltInRegistries.ITEM.getKey(item))) {
+            return null;
+        }
+        return companion.getCooldowns().isOnCooldown(item) ? null : item;
+    }
+
+    private void useInstantHealItem(NumenPlayer companion, Item item, long now) {
+        float beforeHp = companion.getHealth();
+        companion.hotbar().grip(Stacks.Which.of(item));
+        Interaction.useInAir(companion, Interaction.Timing.once()).tick();
+        lastHealItemTick = now;
+        if (companion.getHealth() > beforeHp + 0.1f || companion.getCooldowns().isOnCooldown(item)) {
+            usedHealItem = true;
+        }
+    }
+
     private static boolean isUnsafeFood(Item item) {
         return item == Items.ROTTEN_FLESH
                 || item == Items.SPIDER_EYE
@@ -330,6 +396,10 @@ public final class VitalSurvivalChain implements Task, Reflex {
         if (raisedShield) {
             if (!actions.isEmpty()) actions.append(", ");
             actions.append("raised shield and backed to cover");
+        }
+        if (usedHealItem) {
+            if (!actions.isEmpty()) actions.append(", ");
+            actions.append("used instant healing potion");
         }
         if (ateFood) {
             if (!actions.isEmpty()) actions.append(", ");

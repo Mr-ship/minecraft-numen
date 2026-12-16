@@ -1,9 +1,11 @@
 package com.dwinovo.numen.plugins.minecraft.task.reflex;
 
 import com.dwinovo.numen.api.config.ReflexConfig;
+import com.dwinovo.numen.plugins.minecraft.task.chain.VitalSurvivalChain;
 import com.dwinovo.numen.plugins.minecraft.task.survival.SafetyReflexDecisions;
 import com.dwinovo.numen.plugins.minecraft.task.survival.SafetyReflexDecisions.FireLavaAction;
 import com.dwinovo.numen.plugins.minecraft.task.survival.SafetyReflexDecisions.VitalAction;
+import net.minecraft.resources.ResourceLocation;
 import org.junit.jupiter.api.Test;
 
 import static org.junit.jupiter.api.Assertions.assertEquals;
@@ -107,5 +109,12 @@ class SafetyReflexDecisionsTest {
         assertTrue(SafetyReflexDecisions.needsBetterMiningTier(true, false, DEF));
         assertFalse(SafetyReflexDecisions.needsBetterMiningTier(true, true, DEF));
         assertFalse(SafetyReflexDecisions.needsBetterMiningTier(false, false, DEF));
+    }
+
+    @Test
+    void recognizesImmersiveFightHealerPotionWithoutHardDependency() {
+        assertTrue(VitalSurvivalChain.isInstantHealModItem(new ResourceLocation("fight_more", "magic_potion")));
+        assertFalse(VitalSurvivalChain.isInstantHealModItem(new ResourceLocation("minecraft", "potion")));
+        assertFalse(VitalSurvivalChain.isInstantHealModItem(null));
     }
 }
