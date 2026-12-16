@@ -66,6 +66,8 @@ public final class MobDefenseChain implements Task, Reflex {
     /** 一场应对的账:方式、开始与最后一次还有事(有危险,或应对还在跑)的游戏时间、当前的应对、整场见过的追兵。 */
     private static final class Episode {
         Mode mode;
+        /** 逃跑已经实证无路可逃：本场进入背水一战后不再切回逃跑，防止无限逃跑失败死循环。 */
+        boolean cornered;
         final long began;
         long engagedAt;
         Task response;
@@ -130,8 +132,8 @@ public final class MobDefenseChain implements Task, Reflex {
             episode = new Episode(preferFlee ? Mode.FLEE : Mode.FIGHT, now);
             Constants.LOG.info("[numen-defense] {} — {} hostile(s) after her",
                     episode.mode, after.size());
-        } else if (preferFlee && episode.mode == Mode.FIGHT) {
-            // 战斗中掉到低血量时立即转为优先逃跑，避免继续硬刚送命
+        } else if (preferFlee && episode.mode == Mode.FIGHT && !episode.cornered) {
+            // 战斗中掉到低血量且尚未被逼入绝境时转为优先逃跑，避免继续硬刚送命
             if (episode.response != null) {
                 episode.response.result(TaskState.CANCELLED);
                 episode.response = null;
@@ -147,6 +149,7 @@ public final class MobDefenseChain implements Task, Reflex {
             TaskState state = episode.response.tick(companion);
             if (state != TaskState.RUNNING) {
                 if (episode.mode == Mode.FLEE && state == TaskState.FAILED) {
+                    episode.cornered = true;
                     episode.mode = Mode.FIGHT;   // 退不掉:背水一战
                 }
                 episode.response.result(state);   // 收场清理(导航、手势)在回执里做

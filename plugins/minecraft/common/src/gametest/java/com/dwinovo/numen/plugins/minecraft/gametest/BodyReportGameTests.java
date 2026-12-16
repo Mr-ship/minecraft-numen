@@ -1,6 +1,7 @@
 package com.dwinovo.numen.plugins.minecraft.gametest;
 
 import com.dwinovo.numen.api.agent.inbox.EventTypes;
+import com.dwinovo.numen.api.config.ReflexConfig;
 import com.dwinovo.numen.plugins.minecraft.Constants;
 import com.dwinovo.numen.api.entity.CompanionFactory;
 import com.dwinovo.numen.api.entity.NumenPlayer;
@@ -59,9 +60,15 @@ public class BodyReportGameTests {
         });
     }
 
-    /** 挖的时候手里的镐碎了:这一挖的结果写明"用坏了"。 */
+    /** 挖的时候手里的镐碎了:这一挖的结果写明"用坏了"(先关闭默认耐久保护以专门验证工具损坏记账)。 */
     @GameTest(template = "floor16", timeoutTicks = 200, batch = "numen_body_report")
     public static void a_pickaxe_breaking_in_a_dig_is_reported(GameTestHelper helper) {
+        ReflexConfig.Snapshot d = ReflexConfig.Snapshot.DEFAULTS;
+        ReflexConfig.overrideForTest(new ReflexConfig.Snapshot(
+                d.lowHealthRatio(), d.criticalHealthRatio(), d.lowHealthHostileRadius(),
+                d.toolDurabilityThreshold(), d.maxReflexHoldTicks(), d.reflexCooldownTicks(),
+                d.enableFireLavaEscape(), d.enableVitalSurvival(), false,
+                d.enableShieldBlock(), d.enableEmergencyWall()));
         BlockPos stone = helper.absolutePos(new BlockPos(5, 2, 5));
         helper.getLevel().setBlockAndUpdate(stone, Blocks.STONE.defaultBlockState());
         NumenPlayer companion = spawnAt(helper, "gametest_breaker", new BlockPos(3, 2, 5), false);
@@ -76,6 +83,7 @@ public class BodyReportGameTests {
             helper.assertTrue(dig.outcome().contains("your minecraft:stone_pickaxe broke while it was in your main hand"),
                     "the reply does not say the pickaxe broke: " + dig.outcome());
             sample("pickaxe breaks in a dig", dig);
+            ReflexConfig.overrideForTest(null);
             CompanionFactory.despawn(helper.getLevel().getServer(), companion);
         });
     }
