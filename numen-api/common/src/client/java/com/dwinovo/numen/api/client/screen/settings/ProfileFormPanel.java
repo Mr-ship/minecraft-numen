@@ -285,7 +285,7 @@ public final class ProfileFormPanel {
             ry += NumenStyle.ROW_PITCH;
         }
 
-        Label keyLabel = labelWidget(x, ry, ModLanguageData.Keys.GUI_SETTINGS_API_KEY);
+        Label keyLabel = labelWidget(x, ry, ModLanguageData.Keys.PROVIDER_FORM_API_KEY);
         ry += NumenStyle.LABEL_PITCH;
         keyField = ui.add(new TextField(draft.apiKey, v -> draft.apiKey = v).masked(true)
                 .withLabel(keyLabel));

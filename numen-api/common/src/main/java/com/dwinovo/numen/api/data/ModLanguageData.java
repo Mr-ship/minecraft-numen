@@ -189,6 +189,7 @@ public final class ModLanguageData {
         public static final String PROVIDER_DELETE_CONFIRM = "numen.provider.delete_confirm";
         public static final String PROVIDER_NO_KEY         = "numen.provider.no_key";
         public static final String PROVIDER_FORM_NAME      = "numen.provider.form_name";
+        public static final String PROVIDER_FORM_API_KEY   = "numen.provider.form_api_key";
         public static final String PROVIDER_FORM_PROVIDER  = "numen.provider.form_provider";
 
         // Summon page: field labels, placeholder, actions, click-time warnings.
@@ -761,7 +762,7 @@ public final class ModLanguageData {
         adder.add("numen.brain.timeout", "Timeout (s)");
         adder.add("numen.brain.hidden_tools", "Hidden tools");
         adder.add("numen.brain.hidden_hint", "comma separated");
-        adder.add("numen.brain.external_companions", "External companions");
+        adder.add("numen.brain.external_companions", "External brain allowlist");
         adder.add("numen.brain.external_companions_hint", "Names or UUIDs, comma-separated (empty = all)");
         adder.add("numen.brain.save", "Save");
         adder.add("numen.brain.save_restart", "Save & restart");
@@ -877,6 +878,7 @@ public final class ModLanguageData {
         adder.add(Keys.PROVIDER_DELETE_CONFIRM, "Delete \"%s\"? Companions using it can't chat until rebound.");
         adder.add(Keys.PROVIDER_NO_KEY,         "no key");
         adder.add(Keys.PROVIDER_FORM_NAME,      "Name (required)");
+        adder.add(Keys.PROVIDER_FORM_API_KEY,   "API key for this profile");
         adder.add(Keys.PROVIDER_FORM_PROVIDER,  "API protocol");
 
         // Summon page
@@ -1548,7 +1550,7 @@ public final class ModLanguageData {
 
     private static void addZh(Adder adder) {
         adder.add(Keys.GUI_SETTINGS_PROVIDER,      "服务商");
-        adder.add(Keys.GUI_SETTINGS_API_KEY,       "API Key");
+        adder.add(Keys.GUI_SETTINGS_API_KEY,       "API 密钥");
         adder.add(Keys.GUI_SETTINGS_MODEL,         "模型");
         adder.add(Keys.GUI_SETTINGS_BASE_URL,      "Base URL（可选）");
         adder.add(Keys.GUI_SETTINGS_SAVE,          "保存");
@@ -1711,6 +1713,7 @@ public final class ModLanguageData {
         adder.add(Keys.PROVIDER_DELETE_CONFIRM, "删除「%s」?正在使用它的同伴将无法对话,直到重新绑定。");
         adder.add(Keys.PROVIDER_NO_KEY,         "未填Key");
         adder.add(Keys.PROVIDER_FORM_NAME,      "名称(必填)");
+        adder.add(Keys.PROVIDER_FORM_API_KEY,   "此配置的独立 API 密钥");
         adder.add(Keys.PROVIDER_FORM_PROVIDER,  "接口协议");
 
         // Summon page
@@ -2039,7 +2042,7 @@ public final class ModLanguageData {
         adder.add(Keys.VOICE_SUMMON_LABEL,   "声线");
         adder.add(Keys.VOICE_LIST_META,      "%s · %s · 音量 %s");
     
-        adder.add(Keys.KEY_CATEGORY_NUMEN,              "Numen");
+        adder.add(Keys.KEY_CATEGORY_NUMEN,              "言出法随（Numen）");
         adder.add(Keys.GUI_INLINE_NEED_KEY,             "请先填写密钥");
         adder.add(Keys.GUI_INLINE_NEED_URL,             "请先填写接口地址");
         adder.add(Keys.GUI_INLINE_REQUIRED,             "必填");

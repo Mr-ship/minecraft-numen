@@ -116,6 +116,13 @@ dependencies {
     }
 
     gametestCompileOnly project(':numen-api:common').sourceSets.testFixtures.output
+    testImplementation platform('org.junit:junit-bom:5.11.4')
+    testImplementation 'org.junit.jupiter:junit-jupiter'
+    testRuntimeOnly 'org.junit.platform:junit-platform-launcher'
+}
+
+test {
+    useJUnitPlatform()
 }
 
 // 发行物是 jarJar 产的 -all:它自己从 main 的输出打,jar 上配的内容(纯 JVM 模块、协议文本)由 numen-api-common 与 numen-api-loader 同样配给它
