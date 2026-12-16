@@ -19,6 +19,7 @@ import com.dwinovo.numen.plugins.minecraft.task.survival.SafetyReflexDecisions;
 import net.minecraft.core.registries.BuiltInRegistries;
 import net.minecraft.world.entity.Entity;
 import net.minecraft.world.entity.Mob;
+import net.minecraft.world.entity.monster.Creeper;
 
 import java.util.LinkedHashMap;
 import java.util.List;
@@ -125,7 +126,10 @@ public final class MobDefenseChain implements Task, Reflex {
         long now = companion.level().getGameTime();
         ReflexConfig.Snapshot cfg = ReflexConfig.current();
         scan(companion, now);
+        boolean creeperClose = dangers.stream().anyMatch(mob ->
+                SafetyReflexDecisions.shouldFleeCreeper(mob instanceof Creeper, companion.distanceTo(mob), cfg));
         boolean preferFlee = HostileResponse.of(companion) == HostileResponse.FLEE
+                || creeperClose
                 || SafetyReflexDecisions.shouldPreferFlee(companion.getHealth(), companion.getMaxHealth(),
                         !dangers.isEmpty(), cfg);
         if (episode == null) {

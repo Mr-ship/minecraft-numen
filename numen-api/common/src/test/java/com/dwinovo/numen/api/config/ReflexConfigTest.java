@@ -38,6 +38,10 @@ class ReflexConfigTest {
         assertTrue(d.enableFireLavaEscape());
         assertTrue(d.enableVitalSurvival());
         assertTrue(d.enableToolDurabilityGuard());
+        assertEquals(6, d.autoEatHungerThreshold());
+        assertTrue(d.enableMiningTierGuard());
+        assertTrue(d.enableAmbientPresence());
+        assertEquals(2400, d.idleAutonomyTicks());
         assertTrue(Files.exists(dir.resolve("server/reflex.json")));
 
         Files.writeString(dir.resolve("server/reflex.json"), """

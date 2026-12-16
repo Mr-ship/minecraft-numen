@@ -1,8 +1,5 @@
 package com.dwinovo.numen.api.client.hud;
 
-import com.dwinovo.numen.api.client.agent.ActivityWords;
-import com.dwinovo.numen.api.client.agent.ClientCompanions;
-
 import java.util.HashMap;
 import java.util.Map;
 import java.util.UUID;
@@ -118,15 +115,12 @@ public final class SpeechBubbles {
             }
         }
 
-        // 第二条线:此刻在干什么。等主人点头压过一切——活正停着等他;工具优先于"在等回复"——
-        // 具体的事比笼统的忙有信息量
+        // 头顶只显示她说出口的对话和等待主人权限审批（asking），不再显示"正在执行xxx/正在思考"状态牌，
+        // 避免头顶一直挂着机器人进度标签破坏联机真人感（详细运行状态仍可在面板内查看）。
         boolean asking = com.dwinovo.numen.api.client.consent.ConsentCards.pending(entityUuid) != null;
-        String activity = ActivityWords.now(entityUuid);
-        boolean waiting = activity == null && ClientCompanions.get(entityUuid).map(loop -> loop.status().busy()).orElse(false);
-
-        if (text == null && !asking && activity == null && !waiting) {
-            return null;   // 话说完了、活干完了:头顶就该干净
+        if (text == null && !asking) {
+            return null;   // 没说话也没在等点头:头顶保持干净，像真人队友一样自然
         }
-        return new View(text, textIn, textOut, asking, activity, waiting);
+        return new View(text, textIn, textOut, asking, null, false);
     }
 }

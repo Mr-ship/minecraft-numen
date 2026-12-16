@@ -84,4 +84,28 @@ class SafetyReflexDecisionsTest {
         assertTrue(SafetyReflexDecisions.inCooldown(1059, 1060));
         assertFalse(SafetyReflexDecisions.inCooldown(1060, 1060));
     }
+
+    @Test
+    void knowledgeDrivenSurvivalGuardsWorkAsExpected() {
+        // 知识库第 9 章：自然回血要求饱食度 >= 18；受伤且饱食度 16 时应顺手补食，满血且饱食度 10~16 不越权抢占
+        assertTrue(SafetyReflexDecisions.shouldAutoEatForHunger(15f, 20f, 16, false, true, DEF));
+        assertFalse(SafetyReflexDecisions.shouldAutoEatForHunger(20f, 20f, 16, false, true, DEF));
+        assertFalse(SafetyReflexDecisions.shouldAutoEatForHunger(20f, 20f, 10, false, true, DEF));
+        // 饱食度 <= 6（无法疾跑危险线）即使满血也顺手补食保逃生能力
+        assertTrue(SafetyReflexDecisions.shouldAutoEatForHunger(20f, 20f, 6, false, true, DEF));
+        // 遇敌时不抢主保命逻辑
+        assertFalse(SafetyReflexDecisions.shouldAutoEatForHunger(15f, 20f, 12, true, true, DEF));
+
+        // 知识库第 12 章：苦力怕 4.5 格内贴脸必急避，持斧怪会破盾
+        assertTrue(SafetyReflexDecisions.shouldFleeCreeper(true, 4.0, DEF));
+        assertFalse(SafetyReflexDecisions.shouldFleeCreeper(true, 6.0, DEF));
+        assertFalse(SafetyReflexDecisions.shouldFleeCreeper(false, 2.0, DEF));
+        assertTrue(SafetyReflexDecisions.isShieldRiskyAgainstAttacker(true));
+        assertFalse(SafetyReflexDecisions.isShieldRiskyAgainstAttacker(false));
+
+        // 知识库第 11 章：高价值矿石/黑曜石若工具等级不够必须拦停或先换工具
+        assertTrue(SafetyReflexDecisions.needsBetterMiningTier(true, false, DEF));
+        assertFalse(SafetyReflexDecisions.needsBetterMiningTier(true, true, DEF));
+        assertFalse(SafetyReflexDecisions.needsBetterMiningTier(false, false, DEF));
+    }
 }

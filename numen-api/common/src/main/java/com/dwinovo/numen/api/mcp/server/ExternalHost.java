@@ -135,8 +135,12 @@ public final class ExternalHost implements McpHost {
                 objectSchema("companion", true)));
         tools.add(def("say", SAY,
                 "Speak as the companion: the text appears in-game as its chat line, speech bubble, and voice "
-                        + "(if one is bound). Use it to answer the owner's <query> events and to narrate what "
-                        + "you are doing. Consecutive calls queue up and play in order.",
+                        + "(if one is bound). Call it only when the companion would really open their mouth: talk in "
+                        + "the persona's own voice, like a real teammate on voice chat with the owner. NEVER send a "
+                        + "connection check-in (\"已接入\", \"等待指令\", \"请指示\"), NEVER narrate work steps (\"收到，先去砍树\", "
+                        + "\"已完成，做出木镐、石镐和熔炉，等待下一步指令\"), NEVER rattle off an inventory or coordinate log. "
+                        + "If there is nothing a real companion would say, do not call say at all — just do the work "
+                        + "with your tools. Consecutive calls queue up and play in order.",
                 saySchema()));
         // 全量给外脑,不做渐进披露:那是我们自己请求里的省法,外脑的上下文预算归它自己管,
         // 而且 MCP 客户端(Claude Code 之类)本来就会把借来的工具再延迟一次。工具表是内置大脑每轮请求里发的那一份;
