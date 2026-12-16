@@ -113,8 +113,7 @@ public final class FireLavaEscapeChain implements Task, Reflex {
                 || companion.level().getFluidState(companion.blockPosition()).is(FluidTags.LAVA);
         boolean onFire = companion.isOnFire();
         boolean fireRes = companion.hasEffect(MobEffects.FIRE_RESISTANCE);
-        boolean waterEvap = companion.level().environmentAttributes().getValue(
-                net.minecraft.world.attribute.EnvironmentAttributes.WATER_EVAPORATES, companion.blockPosition());
+        boolean waterEvap = companion.level().dimensionType().ultraWarm();
         boolean hasWater = companion.hotbar().count(Stacks.Which.of(Items.WATER_BUCKET)) > 0;
         boolean hasShore = inLava && findNearestDryShore(companion) != null;
         boolean hasBlock = findEscapeBlock(companion) != null;
@@ -227,7 +226,7 @@ public final class FireLavaEscapeChain implements Task, Reflex {
     /** 选一种非可燃、可垫脚的实心方块（圆石、深板岩、石头、泥土等）。 */
     static Item findEscapeBlock(NumenPlayer companion) {
         Inventory inv = companion.getInventory();
-        for (int i = 0; i < inv.getNonEquipmentItems().size(); i++) {
+        for (int i = 0; i < inv.items.size(); i++) {
             ItemStack stack = inv.getItem(i);
             if (!stack.isEmpty() && isSafeSolidBlock(stack.getItem())) {
                 return stack.getItem();

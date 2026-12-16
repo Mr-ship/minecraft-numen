@@ -17,7 +17,6 @@ import com.dwinovo.numen.plugins.minecraft.task.survival.SafetyReflexDecisions;
 import com.dwinovo.numen.plugins.minecraft.task.survival.SafetyReflexDecisions.VitalAction;
 import net.minecraft.core.BlockPos;
 import net.minecraft.core.Direction;
-import net.minecraft.core.component.DataComponents;
 import net.minecraft.world.entity.Mob;
 import net.minecraft.world.entity.player.Inventory;
 import net.minecraft.world.food.FoodProperties;
@@ -276,19 +275,19 @@ public final class VitalSurvivalChain implements Task, Reflex {
         Inventory inv = companion.getInventory();
         Item best = null;
         float bestScore = -1f;
-        for (int i = 0; i < inv.getNonEquipmentItems().size(); i++) {
+        for (int i = 0; i < inv.items.size(); i++) {
             ItemStack stack = inv.getItem(i);
             if (stack.isEmpty() || isUnsafeFood(stack.getItem())) {
                 continue;
             }
-            FoodProperties food = stack.get(DataComponents.FOOD);
+            FoodProperties food = stack.getItem().getFoodProperties();
             if (food == null) {
                 continue;
             }
             if (!hungry && !food.canAlwaysEat()) {
                 continue;
             }
-            float score = food.nutrition() + food.saturation();
+            float score = food.getNutrition() + food.getSaturationModifier() * food.getNutrition() * 2f;
             if (stack.is(Items.GOLDEN_APPLE) || stack.is(Items.ENCHANTED_GOLDEN_APPLE)) {
                 score += 20f;
             }

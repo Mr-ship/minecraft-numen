@@ -107,7 +107,7 @@ public final class ToolDurabilityGuard {
         Inventory inv = player.getInventory();
         int bestSlot = -1;
         float bestSpeed = 0f;
-        for (int i = 0; i < inv.getNonEquipmentItems().size(); i++) {
+        for (int i = 0; i < inv.items.size(); i++) {
             ItemStack candidate = inv.getItem(i);
             if (candidate.isEmpty() || !candidate.isCorrectToolForDrops(targetState)) {
                 continue;
@@ -128,11 +128,11 @@ public final class ToolDurabilityGuard {
     private static int findHealthyBackup(NumenPlayer player, ItemStack worn, BlockState targetState,
                                          ReflexConfig.Snapshot cfg) {
         Inventory inv = player.getInventory();
-        int selected = inv.getSelectedSlot();
+        int selected = inv.selected;
         int sameItemSlot = -1;
         int anyFasterSlot = -1;
         float bestSpeed = 1.0f;
-        for (int i = 0; i < inv.getNonEquipmentItems().size(); i++) {
+        for (int i = 0; i < inv.items.size(); i++) {
             if (i == selected) {
                 continue;
             }

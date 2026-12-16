@@ -33,7 +33,7 @@ class ScanSummaryTest {
         assertEquals(List.of(all.get(1), all.get(2)), summary.nearest());
         assertEquals(Map.of("iron", 2, "gold", 1), summary.counts());
         assertEquals(before, all);
-        assertEquals(List.of(all.getFirst()), ScanSummary.summarizeBlocks(all, 1, new BlockPos(29, 0, 0)).nearest());
+        assertEquals(List.of(all.get(0)), ScanSummary.summarizeBlocks(all, 1, new BlockPos(29, 0, 0)).nearest());
         assertThrows(UnsupportedOperationException.class, () -> summary.nearest().clear());
         assertThrows(UnsupportedOperationException.class, () -> summary.counts().clear());
     }
@@ -49,7 +49,7 @@ class ScanSummaryTest {
         assertTrue(summary.truncated());
         assertEquals(List.of(item, near), summary.nearest());
         assertEquals(Map.of("zombie", 2, "item", 1), summary.counts());
-        assertEquals(far, all.getFirst());
+        assertEquals(far, all.get(0));
         assertThrows(UnsupportedOperationException.class, () -> summary.nearest().clear());
         assertThrows(UnsupportedOperationException.class, () -> summary.counts().clear());
     }
@@ -59,8 +59,8 @@ class ScanSummaryTest {
         List<Seen> entities = IntStream.rangeClosed(1, 10).mapToObj(i -> (Seen) entity("pig", (double) (11 - i))).toList();
         assertEquals(8, ScanSummary.summarizeBlocks(blocks).shown());
         assertEquals(8, ScanSummary.summarizeEntities(entities).shown());
-        assertEquals(blocks.getLast(), ScanSummary.summarizeBlocks(blocks).nearest().getFirst());
-        assertEquals(entities.getLast(), ScanSummary.summarizeEntities(entities).nearest().getFirst());
+        assertEquals(blocks.get(blocks.size() - 1), ScanSummary.summarizeBlocks(blocks).nearest().get(0));
+        assertEquals(entities.get(entities.size() - 1), ScanSummary.summarizeEntities(entities).nearest().get(0));
         assertEquals(Map.of("pig", 10), ScanSummary.summarizeEntities(entities).counts());
     }
 
@@ -79,7 +79,7 @@ class ScanSummaryTest {
         assertTrue(blockSummary.truncated());
         assertEquals(Map.of("stone", 1), blockSummary.counts());
         List<Seen> all = List.of(entity("pig", null), entity("cow", Double.NaN), entity("zombie", 3.0));
-        assertEquals(all.getLast(), ScanSummary.summarizeEntities(all, 1).nearest().getFirst());
+        assertEquals(all.get(all.size() - 1), ScanSummary.summarizeEntities(all, 1).nearest().get(0));
         assertEquals(0, ScanSummary.summarizeEntities(all, 0).shown());
         assertEquals(3, ScanSummary.summarizeEntities(all, 0).total());
     }

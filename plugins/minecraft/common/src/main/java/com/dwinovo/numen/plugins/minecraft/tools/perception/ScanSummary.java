@@ -61,9 +61,9 @@ public final class ScanSummary {
     }
 
     private static EntityInfo entity(Seen seen) {
-        return switch (seen) {
-            case EntityInfo entity -> entity;
-            case ItemInfo item -> item.entity();
-        };
+        if (seen instanceof EntityInfo entity) {
+            return entity;
+        }
+        return ((ItemInfo) seen).entity();
     }
 }

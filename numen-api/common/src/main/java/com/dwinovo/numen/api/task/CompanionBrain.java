@@ -249,7 +249,7 @@ final class CompanionBrain {
         if (owner == null) {
             return;
         }
-        long tod = companion.level().getServer().overworld().getOverworldClockTime() % 24000L;
+        long tod = companion.level().getServer().overworld().getDayTime() % 24000L;
         String timeHint = tod < 11500L ? "daytime" : tod < 13000L ? "dusk approaching" : tod < 23000L ? "nighttime" : "dawn";
         int light = companion.level().getMaxLocalRawBrightness(companion.blockPosition());
         String ownerHint = owner.level() == companion.level()

@@ -115,7 +115,7 @@ public final class AmbientPresenceChain implements Task {
         }
 
         // 3. 黄昏/夜晚抬头看天或自然左右环顾四周（非匀速，带真实玩家停顿节奏）
-        long timeOfDay = companion.level().getServer().overworld().getOverworldClockTime() % 24000L;
+        long timeOfDay = companion.level().getServer().overworld().getDayTime() % 24000L;
         boolean duskOrNight = timeOfDay >= 12000L && timeOfDay <= 23000L;
         float baseYaw = companion.getYRot();
         float deltaYaw = (random.nextFloat() * 2.0f - 1.0f) * 52.0f;
