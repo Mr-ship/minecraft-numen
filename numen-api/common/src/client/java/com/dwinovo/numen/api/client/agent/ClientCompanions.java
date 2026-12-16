@@ -73,7 +73,8 @@ public final class ClientCompanions {
     private static Entry open(UUID companion) {
         LoopHost brain = ClientSeats.brain(companion);
         CompanionView[] self = new CompanionView[1];
-        TurnPresenter presenter = new TurnPresenter(companion, () -> self[0].status(), () -> self[0].personaName(),
+        TurnPresenter presenter = new TurnPresenter(companion, () -> self[0].status(),
+                () -> NumenRoster.instance().name(companion), () -> self[0].personaName(),
                 playing -> NumenNetwork.sendToServer(
                         new com.dwinovo.numen.api.network.payload.SpeakingStatePayload(companion, playing)));
         self[0] = new CompanionView(companion, brain, presenter::on);
@@ -225,9 +226,9 @@ public final class ClientCompanions {
     static void onHelloAck(HelloAckPayload p) {
         served = true;
         ClientSeats.open(viewer());
-        // 召唤卡、设置页要用的这几张表先要来;页面打开时再要一次拿最新的
-        for (String kind : List.of(LibraryDesk.PERSONA, LibraryDesk.PROVIDER, LibraryDesk.PREFS, LibraryDesk.SKILL,
-                LibraryDesk.NOTES, LibraryDesk.SCHEDULES, LibraryDesk.MCP_CLIENT)) {
+        // 召唤卡、设置页要用的这几张表先要来;页面打开时再要一次拿最新的(KEY 同列:进服直开模型配置页时 KEY 表已加载)
+        for (String kind : List.of(LibraryDesk.PERSONA, LibraryDesk.PROVIDER, LibraryDesk.KEY, LibraryDesk.PREFS,
+                LibraryDesk.SKILL, LibraryDesk.NOTES, LibraryDesk.SCHEDULES, LibraryDesk.MCP_CLIENT)) {
             LIBRARY.ask(kind);
         }
     }

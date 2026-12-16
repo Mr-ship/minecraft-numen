@@ -32,6 +32,7 @@ final class ProviderSection extends LibrarySection<ClientLibraries.Provider> {
     @Override
     protected void ask() {
         ClientCompanions.library().ask(LibraryDesk.PROVIDER);
+        ClientCompanions.library().ask(LibraryDesk.KEY);
     }
 
     @Override
@@ -57,20 +58,21 @@ final class ProviderSection extends LibrarySection<ClientLibraries.Provider> {
 
     private void edit(ClientLibraries.Provider e) {
         ProfileFormPanel.Draft draft = ProfileFormPanel.Draft.of(e.name(), e.full().profile());
-        draft.apiKey = ClientLibraries.mineKey(draft.provider);
+        draft.apiKey = ClientLibraries.providerKey(e.id(), draft.provider);
         open(e.id(), draft);
     }
 
     /** 推进表单页:{@code editId} 为 {@code null} 是新建。 */
     void open(String editId, ProfileFormPanel.Draft draft) {
-        ProfileFormPanel form = new ProfileFormPanel(d -> {
+        ProfileFormPanel form = new ProfileFormPanel(editId, d -> {
             JsonObject body = ProviderLibrary.profileToJson(d.toProfile());
             body.addProperty("name", d.name.trim());
             if (editId != null) {
                 body.addProperty("id", editId);
             }
+            body.addProperty("apiKey", d.apiKey == null ? "" : d.apiKey.strip());
             ClientCompanions.library().put(LibraryDesk.PROVIDER, body);
-            ClientLibraries.saveKey(d.provider, d.apiKey);
+            ClientCompanions.library().ask(LibraryDesk.KEY);
             host.pop();
         }, host::pop, ClientLibraries::mineKey);
         host.push(new FormPage(host, title(), editId == null ? I18n.get(ModLanguageData.Keys.PROVIDER_ADD) : draft.name,

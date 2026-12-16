@@ -61,10 +61,31 @@ public final class ProviderLibrary {
         return entry == null ? null : entry(entry);
     }
 
-    /** 这份档案用的 key;档案不在或没填 key 是 {@code null}。 */
+    /** 单份模型档案在钥匙串里的独立 key 槽位名(如 {@code my:gpt} → {@code profile.my.gpt});档案 id 非法是 {@code null}。 */
+    public static String keyService(String profileId) {
+        EntryId parsed = EntryId.parse(profileId);
+        return parsed == null ? null : "profile." + parsed.namespace() + "." + parsed.name();
+    }
+
+    /** 解析一份档案生效的 key:优先用该档案单独指定的 key,未单独设置时向后兼容回退到服务商公共 key。 */
+    public static String resolveKey(Keys keys, String profileId, String provider) {
+        if (keys == null) {
+            return null;
+        }
+        String ownService = keyService(profileId);
+        if (ownService != null) {
+            String own = keys.find(ownService);
+            if (own != null && !own.isBlank()) {
+                return own;
+            }
+        }
+        return keys.find(provider);
+    }
+
+    /** 这份档案用的 key;优先读档案独立 key,否则回退服务商公共 key;档案不在或没填 key 是 {@code null}。 */
     public String key(String id) {
         Entry entry = get(id);
-        return entry == null ? null : keys.find(entry.profile().provider());
+        return entry == null ? null : resolveKey(keys, entry.id(), entry.profile().provider());
     }
 
     /**
@@ -76,7 +97,7 @@ public final class ProviderLibrary {
         if (entry == null) {
             return catalog.unresolved();
         }
-        return catalog.resolve(entry.profile().withApiKey(keys.find(entry.profile().provider())));
+        return catalog.resolve(entry.profile().withApiKey(resolveKey(keys, entry.id(), entry.profile().provider())));
     }
 
     /** 新建档案:只有名字必填,其余可以空。id 由名字清洗而来,重名自动加 _2 后缀;名字写进文件。 */
@@ -97,11 +118,15 @@ public final class ProviderLibrary {
         return entry(library.findAny(entry));
     }
 
-    /** 删档案。绑定跟着同伴走,这里不管。 */
+    /** 删档案(同时清理该档案单独存的 key)。绑定跟着同伴走,这里不管。 */
     public void remove(String id) {
         EntryId entry = EntryId.parse(id);
         if (entry != null) {
             library.shelf().delete(entry);
+            String ownService = keyService(entry.toString());
+            if (ownService != null) {
+                keys.keychain().put(ownService, "");
+            }
         }
     }
 

@@ -85,7 +85,8 @@ public final class ProviderForm {
     static CompletableFuture<JsonObject> check(ModelCatalog catalog, Keys keys, JsonObject body) {
         ConnectionProfile profile = draft(body);
         String typed = body.get("key") instanceof com.google.gson.JsonPrimitive key ? key.getAsString() : "";
-        String stored = keys.find(profile.provider());
+        String id = body.get("id") instanceof com.google.gson.JsonPrimitive pid ? pid.getAsString() : null;
+        String stored = ProviderLibrary.resolveKey(keys, id, profile.provider());
         String key = !typed.isBlank() ? typed : stored == null ? "" : stored;
         if (key.isBlank()) {
             return CompletableFuture.completedFuture(state(STATE_NEED_KEY));

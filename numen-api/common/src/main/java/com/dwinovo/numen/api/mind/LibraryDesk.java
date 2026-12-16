@@ -155,8 +155,7 @@ public final class LibraryDesk {
         Done done = switch (kind) {
             case PERSONA -> contentLibrary(PersonaLibrary.KIND, op, body,
                     b -> required(b, "text", "a persona needs a text"));
-            case PROVIDER -> contentLibrary(ProviderLibrary.KIND, op, body,
-                    b -> ProviderLibrary.write(ProviderLibrary.profileFromJson(b)));
+            case PROVIDER -> provider(op, body);
             case SKILL -> contentLibrary(SkillRegistry.KIND, op, body, null);
             case VOICE -> contentLibrary(VoiceProfile.KIND, op, body,
                     b -> VoiceProfile.fromJson(b).write());
@@ -679,7 +678,41 @@ public final class LibraryDesk {
     }
 
     /**
-     * 模型档案的行:内容库共有的几项加档案的字段、这个服务有没有 key,和它选的思考档位此刻生效的那一档({@code thinkingStep}:
+     * 模型档案的读写:正文走通用内容库(档案 JSON 永不落盘明文 key);请求带 {@code apiKey} 时,将它单独存进该档案专属的钥匙串槽位
+     * ({@link ProviderLibrary#keyService}),不覆盖同服务商下其他档案的 key。删除档案时同步清理其专属 key。
+     */
+    private Done provider(String op, JsonObject body) {
+        Done done = contentLibrary(ProviderLibrary.KIND, op, body,
+                b -> ProviderLibrary.write(ProviderLibrary.profileFromJson(b)));
+        if (done.problem() != null) {
+            return done;
+        }
+        Keychain keychain = sources.keys() != null ? sources.keys()
+                : sources.providers() != null && sources.providers().keys() != null ? sources.providers().keys().keychain() : null;
+        if (keychain == null) {
+            return done;
+        }
+        if (PUT.equals(op) && body != null && body.has("apiKey")) {
+            String savedId = string(body, "id");
+            if (savedId == null && done.extra() != null) {
+                savedId = string(done.extra(), CREATED);
+            }
+            String service = ProviderLibrary.keyService(savedId);
+            if (service != null) {
+                String rawKey = string(body, "apiKey");
+                keychain.put(service, rawKey == null ? "" : rawKey);
+            }
+        } else if (DELETE.equals(op)) {
+            String service = ProviderLibrary.keyService(string(body, "id"));
+            if (service != null) {
+                keychain.put(service, "");
+            }
+        }
+        return done;
+    }
+
+    /**
+     * 模型档案的行:内容库共有的几项加档案的字段、这个档案有没有生效的 key(档案独立 key 或服务商公共 key),和它选的思考档位此刻生效的那一档({@code thinkingStep}:
      * 型号不提供存着的那一档时是自动)——界面在档案名后面标档位读的就是它,不各自去问目录。
      */
     private void providerRows(JsonArray out) {
@@ -692,8 +725,11 @@ public final class LibraryDesk {
                 row.addProperty("unreadable", true);
                 return;
             }
+            String entryId = entry.id().toString();
+            String ownService = ProviderLibrary.keyService(entryId);
             ProviderLibrary.profileToJson(profile).entrySet().forEach(e -> row.add(e.getKey(), e.getValue()));
-            row.addProperty("keySet", keys.find(profile.provider()) != null);
+            row.addProperty("keySet", ProviderLibrary.resolveKey(keys, entryId, profile.provider()) != null);
+            row.addProperty("hasOwnKey", ownService != null && keys.find(ownService) != null);
             row.add("thinkingStep", sources.providers().catalog().resolve(profile).thinkingStep().toJson());
         });
     }
