@@ -103,6 +103,12 @@ public final class ServerSeats {
         return SEATS.seated(companion) != null;
     }
 
+    /** 她的大脑此刻是否正忙（正在调模型思考一轮，或有 Lua 程序在跑）。 */
+    public static boolean brainBusy(UUID companion) {
+        Seat seat = SEATS.seated(companion);
+        return seat != null && seat.brainBusy();
+    }
+
     /** 她此刻的样子:座位上 {@code state/get} 给的那一份。 */
     public static SeatState state(UUID companion) {
         return WORLD.state(companion);

@@ -180,6 +180,9 @@ final class CompanionBrain {
         // 卡到那一个结果送出——不能等这个槽下次赢了才结算。
         sync.settleIfTerminal(companion);
         current.settleIfTerminal(companion);
+        if ((companion.tickCount % 40) == 0) {
+            com.dwinovo.numen.api.affinity.AffinityEvents.tickProximityAwareness(companion);
+        }
         tickIdleAutonomy(companion, winner);
         // 顺序有意义,别调回来:先让状态归位,再宣布结果。
         //
@@ -235,7 +238,11 @@ final class CompanionBrain {
      */
     private void tickIdleAutonomy(NumenPlayer companion, Task winner) {
         int threshold = com.dwinovo.numen.api.config.ReflexConfig.current().idleAutonomyTicks();
+        // 仅当大脑真正在线就座且此刻没有在思考/跑脚本时才累计空闲，彻底避免离线堆叠队列或推理期重复发心跳
+        boolean seatReady = com.dwinovo.numen.api.seat.ServerSeats.occupied(companion.getUUID())
+                && !com.dwinovo.numen.api.seat.ServerSeats.brainBusy(companion.getUUID());
         boolean trulyIdle = threshold > 0
+                && seatReady
                 && !companion.isDeadOrDying()
                 && !companion.isSleeping()
                 && sync.isEmpty()

@@ -185,6 +185,23 @@ class CompanionAffinityTest {
     }
 
     @Test
+    void proximityRulesProtectCloseAlliesAndAlertOnArmedHostiles() {
+        // 高好感（>=60）：低于 35% 必触发；35~50% 有敌怪或着火触发；普通好感（15/50）不触发护主
+        assertTrue(AffinityEvents.isAllyInDanger(100, 0.30f, false, 0));
+        assertTrue(AffinityEvents.isAllyInDanger(60, 0.45f, false, 1));
+        assertTrue(AffinityEvents.isAllyInDanger(80, 0.48f, true, 0));
+        assertFalse(AffinityEvents.isAllyInDanger(100, 0.45f, false, 0), "无敌怪且未着火且血量未危急不误报");
+        assertFalse(AffinityEvents.isAllyInDanger(40, 0.20f, true, 2), "未达亲近阈值(60)不触发自动护友");
+
+        // 敌对（<=-50）：7 格内且持武器触发警戒；空手/距离远/非敌对不触发
+        assertTrue(AffinityEvents.isHostileThreat(-50, 5.5, true));
+        assertTrue(AffinityEvents.isHostileThreat(-80, 7.0, true));
+        assertFalse(AffinityEvents.isHostileThreat(-80, 5.0, false), "敌对玩家空手不触发持武警戒");
+        assertFalse(AffinityEvents.isHostileThreat(-80, 8.5, true), "超出 7 格不触发");
+        assertFalse(AffinityEvents.isHostileThreat(-20, 3.0, true), "仅反目(-20)未达敌对(-50)不触发");
+    }
+
+    @Test
     void affinityApiPassesApiTesterLintCleanly() {
         if (ApiRegistry.function("numen.affinity.status") == null) {
             NumenPlugins.registerHost(numen -> numen.api("affinity",

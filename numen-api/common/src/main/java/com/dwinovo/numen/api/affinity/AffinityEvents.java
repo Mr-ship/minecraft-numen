@@ -10,7 +10,12 @@ import net.minecraft.server.level.ServerPlayer;
 import net.minecraft.world.entity.Entity;
 import net.minecraft.world.entity.LivingEntity;
 import net.minecraft.world.entity.monster.Enemy;
+import net.minecraft.world.item.AxeItem;
+import net.minecraft.world.item.BowItem;
+import net.minecraft.world.item.CrossbowItem;
 import net.minecraft.world.item.ItemStack;
+import net.minecraft.world.item.SwordItem;
+import net.minecraft.world.item.TridentItem;
 
 import java.util.LinkedHashMap;
 import java.util.Map;
@@ -33,17 +38,25 @@ public final class AffinityEvents {
     private static final long GIFT_COOLDOWN_TICKS = 20L;
     private static final int BASE_HIT_PENALTY = -8;
     private static final int MAX_PEERS_IN_STATE = 6;
+    private static final long ALLY_DANGER_COOLDOWN_TICKS = 600L; // 30 秒
+    private static final long HOSTILE_NEAR_COOLDOWN_TICKS = 900L; // 45 秒
+    public static final int ALLY_PROTECT_THRESHOLD = 60;
+    public static final int HOSTILE_ALERT_THRESHOLD = -50;
 
-    /** 按 (同伴UUID, 玩家UUID) 独立记录连击与送礼防刷状态。 */
+    /** 按 (同伴UUID, 玩家UUID) 独立记录连击、送礼防刷与警戒冷却状态。 */
     private record PairKey(UUID companion, UUID player) {}
 
     private static final Map<PairKey, HitTracker> RECENT_HITS = new ConcurrentHashMap<>();
     private static final Map<PairKey, Long> LAST_GIFT_NOTIFY = new ConcurrentHashMap<>();
+    private static final Map<PairKey, Long> LAST_ALLY_DANGER = new ConcurrentHashMap<>();
+    private static final Map<PairKey, Long> LAST_HOSTILE_NEAR = new ConcurrentHashMap<>();
 
     static {
         ServerLifecycle.onStopped(() -> {
             RECENT_HITS.clear();
             LAST_GIFT_NOTIFY.clear();
+            LAST_ALLY_DANGER.clear();
+            LAST_HOSTILE_NEAR.clear();
         });
     }
 
@@ -235,8 +248,130 @@ public final class AffinityEvents {
         NumenEvents.emit(companion, EVENT_KIND, attrs, text, false);
     }
 
+    /** 联机中非主人玩家在公屏点名提到同伴或私聊同伴时，携带该玩家独立好感唤醒同伴自主回应。 */
+    public static void onPlayerAddressedCompanion(NumenPlayer companion, ServerPlayer speaker, String text, boolean whisper) {
+        if (companion == null || speaker == null || speaker == companion || speaker instanceof NumenPlayer
+                || text == null || text.isBlank() || companion.getServer() == null) {
+            return;
+        }
+        String speakerName = speaker.getGameProfile().getName();
+        String who = EntityLabel.shown(speaker);
+        CompanionAffinity data = AffinitySavedData.of(companion, speaker.getUUID(), speakerName);
+        Map<String, String> attrs = new LinkedHashMap<>();
+        attrs.put("action", whisper ? "player_whisper" : "player_addressed");
+        attrs.put("from", who);
+        attrs.put("owner", "false");
+        attrs.put("affinity", String.valueOf(data.score()));
+        attrs.put("tier", data.tier().id());
+        String channel = whisper ? "whispered to you" : "called out to you in chat";
+        String msg = who + " (another player, NOT your owner; your affinity toward " + speakerName + " is "
+                + data.score() + "/" + data.tier().zhLabel() + ", mood: " + data.mood()
+                + ", open wishes: " + data.wishes().size() + ") " + channel + ": \"" + text.trim()
+                + "\". Decide completely on your own how to react based on your affinity with " + speakerName
+                + " (help, chat, tease, refuse, set a wish, or snap back — pass player = \"" + speakerName
+                + "\" if you adjust their affinity).";
+        NumenEvents.emit(companion, EVENT_KIND, attrs, msg, true);
+    }
+
+    /** 纯判别：高好感（>= 60）盟友是否陷入危急需要主动支援。 */
+    public static boolean isAllyInDanger(int score, float hpRatio, boolean onFire, int nearbyHostiles) {
+        if (score < ALLY_PROTECT_THRESHOLD) {
+            return false;
+        }
+        return hpRatio <= 0.35f || (hpRatio < 0.50f && (nearbyHostiles > 0 || onFire));
+    }
+
+    /** 纯判别：敌对（<= -50）玩家是否持武器贴近构成威胁。 */
+    public static boolean isHostileThreat(int score, double distanceBlocks, boolean holdingWeapon) {
+        return score <= HOSTILE_ALERT_THRESHOLD && distanceBlocks <= 7.0 && holdingWeapon;
+    }
+
+    /**
+     * 每 2 秒巡检附近 14 格内的联机玩家：
+     * <ul>
+     *   <li>高好感（>= 60）主人或朋友血量告急时立刻急件唤醒同伴前去护主/救援/递食物药水；</li>
+     *   <li>敌对（<= -50）玩家持武器贴近 7 格内时立刻急件警戒，让同伴戒备呛声或先下手反击。</li>
+     * </ul>
+     */
+    public static void tickProximityAwareness(NumenPlayer companion) {
+        if (companion == null || companion.isDeadOrDying() || companion.getServer() == null) {
+            return;
+        }
+        if (!com.dwinovo.numen.api.seat.ServerSeats.occupied(companion.getUUID())) {
+            return;
+        }
+        var level = companion.serverLevel();
+        long now = level.getGameTime();
+        int nearbyHostiles = level.getEntitiesOfClass(net.minecraft.world.entity.Mob.class,
+                companion.getBoundingBox().inflate(14.0, 6.0, 14.0),
+                m -> m.isAlive() && m instanceof Enemy).size();
+
+        for (ServerPlayer player : level.getServer().getPlayerList().getPlayers()) {
+            if (player instanceof NumenPlayer || !player.isAlive() || player.isSpectator()
+                    || player.level() != level) {
+                continue;
+            }
+            double dist = companion.distanceTo(player);
+            if (dist > 14.0) {
+                continue;
+            }
+            String playerName = player.getGameProfile().getName();
+            boolean isOwner = companion.isOwnedByPlayer(player.getUUID());
+            CompanionAffinity data = AffinitySavedData.of(companion, player.getUUID(), playerName);
+            PairKey pair = new PairKey(companion.getUUID(), player.getUUID());
+            float maxHp = Math.max(1f, player.getMaxHealth());
+            float hpRatio = player.getHealth() / maxHp;
+
+            if (isAllyInDanger(data.score(), hpRatio, player.isOnFire(), nearbyHostiles)) {
+                Long last = LAST_ALLY_DANGER.get(pair);
+                if (last == null || (now - last) >= ALLY_DANGER_COOLDOWN_TICKS) {
+                    LAST_ALLY_DANGER.put(pair, now);
+                    String who = EntityLabel.shown(player);
+                    Map<String, String> attrs = new LinkedHashMap<>();
+                    attrs.put("action", "ally_in_danger");
+                    attrs.put("player", who);
+                    attrs.put("owner", String.valueOf(isOwner));
+                    attrs.put("affinity", String.valueOf(data.score()));
+                    String text = "Your close " + (isOwner ? "owner " : "ally ") + who + " is in danger (~"
+                            + Math.round(dist) + "m away, HP " + Math.round(player.getHealth()) + "/"
+                            + Math.round(maxHp) + (player.isOnFire() ? ", on fire" : "")
+                            + ", hostiles nearby: " + nearbyHostiles + "). Since you care about them (affinity "
+                            + data.score() + "), rush in to cover them, fight off mobs, or toss food/healing potions!";
+                    NumenEvents.emit(companion, EVENT_KIND, attrs, text, true);
+                }
+            } else if (isHostileThreat(data.score(), dist, isWeapon(player.getMainHandItem()))) {
+                Long last = LAST_HOSTILE_NEAR.get(pair);
+                if (last == null || (now - last) >= HOSTILE_NEAR_COOLDOWN_TICKS) {
+                    LAST_HOSTILE_NEAR.put(pair, now);
+                    String who = EntityLabel.shown(player);
+                    String weapon = player.getMainHandItem().getHoverName().getString();
+                    Map<String, String> attrs = new LinkedHashMap<>();
+                    attrs.put("action", "hostile_player_near");
+                    attrs.put("player", who);
+                    attrs.put("affinity", String.valueOf(data.score()));
+                    String text = "Heads up: " + who + " (whom you are HOSTILE toward, affinity " + data.score()
+                            + ") just closed in to ~" + Math.round(dist) + "m holding " + weapon
+                            + ". Stay on guard — call them out, keep distance, or strike first with minecraft.fight.attack(\""
+                            + EntityLabel.of(player) + "\") if you want.";
+                    NumenEvents.emit(companion, EVENT_KIND, attrs, text, true);
+                }
+            }
+        }
+    }
+
+    private static boolean isWeapon(ItemStack stack) {
+        if (stack == null || stack.isEmpty()) {
+            return false;
+        }
+        var item = stack.getItem();
+        return item instanceof SwordItem || item instanceof AxeItem || item instanceof BowItem
+                || item instanceof CrossbowItem || item instanceof TridentItem;
+    }
+
     public static void forget(UUID companionUuid) {
         RECENT_HITS.keySet().removeIf(k -> k.companion().equals(companionUuid));
         LAST_GIFT_NOTIFY.keySet().removeIf(k -> k.companion().equals(companionUuid));
+        LAST_ALLY_DANGER.keySet().removeIf(k -> k.companion().equals(companionUuid));
+        LAST_HOSTILE_NEAR.keySet().removeIf(k -> k.companion().equals(companionUuid));
     }
 }

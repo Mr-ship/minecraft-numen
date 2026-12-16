@@ -125,16 +125,21 @@ public final class FakeClient {
             Companions.awaitRespawnClick(player);   // 服务端叫她的客户端去看通关字幕,原版等看完后的"重生"点击
         } else if (packet instanceof ClientboundSystemChatPacket said) {
             heard(said.content(), said.overlay());
-        } else if (arrived && packet instanceof net.minecraft.network.protocol.game.ClientboundPlayerChatPacket chat
-                && chat.chatType().resolve(player.server.registryAccess())
-                        .filter(bound -> bound.chatType() == player.server.registryAccess()
-                                .registryOrThrow(net.minecraft.core.registries.Registries.CHAT_TYPE)
-                                .get(net.minecraft.network.chat.ChatType.MSG_COMMAND_INCOMING))
-                        .isPresent()) {
-            // 签了名的私聊带着发话人的 uuid;正文是服务端加工过的那一版,没有就是原文
-            Component text = chat.unsignedContent();
-            com.dwinovo.numen.api.talk.Hearing.whisper(player, chat.sender(), chat.chatType().name().getString(),
-                    text != null ? text.getString() : chat.body().content());
+        } else if (arrived && packet instanceof net.minecraft.network.protocol.game.ClientboundPlayerChatPacket chat) {
+            var registry = player.server.registryAccess().registryOrThrow(net.minecraft.core.registries.Registries.CHAT_TYPE);
+            var resolved = chat.chatType().resolve(player.server.registryAccess()).orElse(null);
+            if (resolved != null) {
+                Component text = chat.unsignedContent();
+                String body = text != null ? text.getString() : chat.body().content();
+                if (resolved.chatType() == registry.get(net.minecraft.network.chat.ChatType.MSG_COMMAND_INCOMING)) {
+                    com.dwinovo.numen.api.talk.Hearing.whisper(player, chat.sender(), chat.chatType().name().getString(), body);
+                } else if (resolved.chatType() == registry.get(net.minecraft.network.chat.ChatType.CHAT)) {
+                    net.minecraft.server.level.ServerPlayer sender = player.server.getPlayerList().getPlayer(chat.sender());
+                    if (sender != null && !(sender instanceof NumenPlayer)) {
+                        com.dwinovo.numen.api.talk.Hearing.publicChat(player, sender, body);
+                    }
+                }
+            }
         }
     }
 

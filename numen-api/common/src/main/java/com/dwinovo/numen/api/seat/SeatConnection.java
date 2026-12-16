@@ -477,6 +477,10 @@ final class SeatConnection {
         UUID companion = seatedCompanion(params);
         if (companion != null) {
             long run = params.get("run").getAsLong();
+            Seat seat = opened.get(companion);
+            if (seat != null) {
+                seat.markRunStarted();
+            }
             seats.world().main().execute(() -> com.dwinovo.numen.api.entity.CompanionEvents.fire(
                     com.dwinovo.numen.api.CompanionEvent.RUN_STARTED,
                     new com.dwinovo.numen.api.CompanionEvent.RunStarted(companion, run)));

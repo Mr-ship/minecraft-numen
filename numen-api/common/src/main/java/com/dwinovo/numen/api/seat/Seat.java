@@ -73,6 +73,9 @@ final class Seat {
     private String told = "";
     /** 她这一轮是被哪条消息叫醒的;不是被消息叫醒的(或这一轮收了)是 null。只在内存里,由 {@code this} 守着。 */
     private Origin origin;
+    /** 客户端大脑最近一次报 {@code run/started} 的时间戳（ms）；未在运行为 -1。兜底超时 90s 防极端丢包死锁。 */
+    private static final long RUN_BUSY_TIMEOUT_MS = 90_000L;
+    private long runActiveSinceMs = -1L;
 
     /**
      * 她这一轮的来历是一条联系人的消息:哪条,和已经告诉了"她在为这段聊天忙"的人(那时连着的成员)。收的时候同样告诉这些人,
@@ -145,6 +148,7 @@ final class Seat {
                 return;
             }
             attached = null;
+            runActiveSinceMs = -1L;
             seats.occupancyChanged(companion);
             for (Run run : running.values()) {
                 if (run.by == connection && !run.detached) {
@@ -272,8 +276,24 @@ final class Seat {
         }
     }
 
+    /** 客户端大脑报 {@code run/started}：记下大脑正在思考/推理，避免服务端在此期间重复灌入空闲脉搏。 */
+    synchronized void markRunStarted() {
+        runActiveSinceMs = System.currentTimeMillis();
+    }
+
+    /** 大脑当前是否正在思考或有 Lua 程序在跑（用于防止空闲自主心跳在忙时重复堆叠）。 */
+    synchronized boolean brainBusy() {
+        if (!running.isEmpty()) {
+            return true;
+        }
+        return runActiveSinceMs >= 0L && (System.currentTimeMillis() - runActiveSinceMs) < RUN_BUSY_TIMEOUT_MS;
+    }
+
     /** 她这一轮收了(大脑报了 {@code run/ended}):没有来历了,告诉被告知她在忙的人。 */
     void turnEnded() {
+        synchronized (this) {
+            runActiveSinceMs = -1L;
+        }
         turnBegan(null, Set.of());
     }
 

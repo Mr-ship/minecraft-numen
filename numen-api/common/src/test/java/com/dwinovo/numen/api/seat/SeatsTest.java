@@ -323,4 +323,23 @@ class SeatsTest {
             ended.close();
         }
     }
+
+    @Test
+    void seatTracksBrainBusyAcrossRunsAndDetach() throws Exception {
+        get(client.open(HER));
+        Seat seat = seats.seated(HER);
+        assertNotNull(seat);
+        assertFalse(seat.brainBusy(), "fresh seat should not report busy before any run");
+
+        client.runStarted(HER, 10);
+        assertTrue(seat.brainBusy(), "brainBusy should turn true immediately after runStarted");
+
+        client.runEnded(HER, 10, "DONE", "");
+        assertFalse(seat.brainBusy(), "brainBusy should clear after runEnded");
+
+        client.runStarted(HER, 11);
+        assertTrue(seat.brainBusy());
+        pipe.disconnect();
+        assertFalse(seat.brainBusy(), "disconnect/detach must clear stale busy state");
+    }
 }
