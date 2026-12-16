@@ -34,6 +34,7 @@ public class NumenMod {
         // Dev: /numen_summon — create a companion fake player at the caller.
         MinecraftForge.EVENT_BUS.addListener((net.minecraftforge.event.RegisterCommandsEvent e) ->
                 com.dwinovo.numen.api.entity.NumenCommands.register(e.getDispatcher()));
+        ForgeFakePlayerCompat.register(MinecraftForge.EVENT_BUS);
         // When an owner logs in, bring their dormant companions back.
         MinecraftForge.EVENT_BUS.addListener(NumenMod::onPlayerLoggedIn);
         MinecraftForge.EVENT_BUS.addListener(NumenMod::onPlayerLoggedOut);
