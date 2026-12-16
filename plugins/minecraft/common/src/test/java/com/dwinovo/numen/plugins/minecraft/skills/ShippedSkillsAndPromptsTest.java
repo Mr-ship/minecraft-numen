@@ -8,6 +8,7 @@ import com.dwinovo.numen.api.library.EntryId;
 import com.dwinovo.numen.api.library.FrontMatter;
 import com.dwinovo.numen.api.library.Library;
 import com.dwinovo.numen.api.library.LibraryHub;
+import com.dwinovo.numen.api.library.Shipped;
 import com.dwinovo.numen.api.library.Switches;
 import org.junit.jupiter.api.Test;
 import org.junit.jupiter.api.io.TempDir;
@@ -26,13 +27,14 @@ import static org.junit.jupiter.api.Assertions.assertNotNull;
 import static org.junit.jupiter.api.Assertions.assertTrue;
 
 /**
- * 随模组发布、开机同步进玩家库的那两份技能与系统提示的契约:技能头部写清触发条件、正文带齐核心规则,
+ * 随模组发布、开机同步进玩家库的技能与系统提示的契约:技能头部写清触发条件、正文带齐核心规则,
  * 但系统提示里只列 name + description —— 正文按需加载,不常驻占上下文。人设与提示都去掉客服腔。
  */
 class ShippedSkillsAndPromptsTest {
 
     private static final String SPEEDRUN = "/numen/skills/minecraft/diamond_armor_speedrun/SKILL.md";
     private static final String SURVIVAL = "/numen/skills/minecraft/survival-basics/SKILL.md";
+    private static final String IMMERSIVE = "/numen/skills/minecraft/immersive-fight/SKILL.md";
     private static final List<String> PERSONAS = List.of("老墨", "阿光", "小焰", "暖暖", "团子");
     private static final List<String> SERVICE_CLICHES = List.of("好的主人", "效劳", "请问还有什么", "我已为您完成");
 
@@ -103,6 +105,34 @@ class ShippedSkillsAndPromptsTest {
         ), "survival-basics");
         // 原有机制表并未被替换掉
         containsAll(body, List.of("## Health and hunger", "## Food", "## Day, night and sleeping"), "survival-basics");
+    }
+
+    @Test
+    void immersiveFightTargetsPackQuestionsAndKeepsTeammateVoice() throws IOException {
+        FrontMatter.Parsed parsed = front(IMMERSIVE);
+        assertEquals("immersive-fight", parsed.frontmatter().get("name"));
+        containsAll(parsed.frontmatter().get("description"), List.of("Load only", "沉浸战斗", "Epic Fight",
+                "classes", "affixes", "bosses", "FTB Quests", "Do not load for casual chat"), "trigger");
+        containsAll(parsed.content(), List.of("ClassicFood", "eating heals directly", "stamina", "left Alt",
+                "healer", "adaptor", "master", "eater", "fighter", "词条重铸石", "JEI", "Curios",
+                "One or two short spoken sentences", "No customer-service voice", "已接入", "等待指令",
+                "Never boast about invulnerability", "无限闪避"), "immersive-fight");
+    }
+
+    @Test
+    void shippedPackSkillIsAvailableOnlyWhenMountedAndReadOnDemand(@TempDir Path dir) throws Exception {
+        Path root = Path.of(getClass().getResource("/numen/skills/minecraft").toURI()).getParent().getParent();
+        LibraryHub hub = LibraryHub.local(new Home(dir, NumenIo.inline("test")), Switches.inMemory(),
+                List.of(new Shipped.Bundle("minecraft", root)), Set.of("skills"));
+        Library library = hub.library(SkillRegistry.KIND);
+        List<EntryId> mounted = new java.util.ArrayList<>(List.of(new EntryId("minecraft", "survival-basics")));
+        SkillRegistry skills = SkillRegistry.of(library, () -> mounted);
+        assertTrue(skills.get("immersive-fight").isEmpty());
+        mounted.add(new EntryId("minecraft", "immersive-fight"));
+        String list = skills.formatList();
+        assertTrue(list.contains("- immersive-fight: " + front(IMMERSIVE).frontmatter().get("description")));
+        assertFalse(list.contains("ClassicFood"));
+        assertEquals(front(IMMERSIVE).content(), skills.get("immersive-fight").orElseThrow().content());
     }
 
     // (d) SkillRegistry.formatList() 只输出 name + description,正文不进系统提示
