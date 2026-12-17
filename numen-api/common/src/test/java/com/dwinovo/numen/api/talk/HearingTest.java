@@ -2,6 +2,8 @@ package com.dwinovo.numen.api.talk;
 
 import org.junit.jupiter.api.Test;
 
+import java.util.UUID;
+
 import static org.junit.jupiter.api.Assertions.assertFalse;
 import static org.junit.jupiter.api.Assertions.assertTrue;
 
@@ -21,5 +23,22 @@ class HearingTest {
                 "英文名需按词边界匹配，避免子串误触发");
         assertFalse(Hearing.mentionsCompanion("", "muse"));
         assertFalse(Hearing.mentionsCompanion("hello", ""));
+    }
+
+    @Test
+    void deduplicatesRapidMultiChannelDeliveryWithoutBlockingLaterMessages() {
+        Hearing.clearDedupForTest();
+        UUID companion = UUID.randomUUID();
+        String sender = UUID.randomUUID().toString();
+        assertTrue(Hearing.markNotDuplicate("public", companion, sender, "muse 来一下", 1_000L));
+        assertFalse(Hearing.markNotDuplicate("public", companion, sender, "muse 来一下", 1_200L),
+                "ServerChatEvent 与 FakeClient 在去重窗口内双到达时应只放行一次");
+        assertTrue(Hearing.markNotDuplicate("public", companion, sender, "muse 换一句话", 1_200L),
+                "不同内容不拦截");
+        assertTrue(Hearing.markNotDuplicate("public", companion, sender, "muse 来一下", 3_000L),
+                "超过去重窗口后相同提醒可再次触发");
+        assertTrue(Hearing.markNotDuplicate("whisper", companion, sender, "muse 来一下", 1_200L),
+                "不同通道类型互相独立");
+        Hearing.clearDedupForTest();
     }
 }

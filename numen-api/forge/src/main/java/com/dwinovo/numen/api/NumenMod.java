@@ -39,6 +39,14 @@ public class NumenMod {
         MinecraftForge.EVENT_BUS.addListener(NumenMod::onPlayerLoggedIn);
         MinecraftForge.EVENT_BUS.addListener(NumenMod::onPlayerLoggedOut);
         MinecraftForge.EVENT_BUS.addListener(NumenMod::onPlayerChangedDimension);
+        // 源头监听公屏聊天：在 NoChatReports（convertToGameMessage=true）等聊天转包模组改包之前捕获，
+        // 保证联机公屏点名同伴在任何聊天模组环境下都稳定触发（Hearing 内部短期去重，绝不双触发）。
+        MinecraftForge.EVENT_BUS.addListener((net.minecraftforge.event.ServerChatEvent e) -> {
+            ServerPlayer sender = e.getPlayer();
+            if (sender != null && sender.getServer() != null) {
+                com.dwinovo.numen.api.talk.Hearing.broadcastPublicChat(sender.getServer(), sender, e.getRawText());
+            }
+        });
         // 排程机器的心跳:每 tick 驱动全部同伴的竞价/任务/收尾。
         // 挂 START(实体更新之前):任务→导航→执行器落下的移动/按键输入由
         // 本 tick 的实体物理立即消费——"在位置 P 做的决策作用于从 P 出发

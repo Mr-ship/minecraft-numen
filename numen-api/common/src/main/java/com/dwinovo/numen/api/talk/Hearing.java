@@ -4,12 +4,16 @@ import com.dwinovo.numen.api.affinity.AffinityEvents;
 import com.dwinovo.numen.api.agent.inbox.EventQueue;
 import com.dwinovo.numen.api.agent.inbox.EventTypes;
 import com.dwinovo.numen.api.entity.NumenPlayer;
+import com.dwinovo.numen.api.platform.ServerLifecycle;
 import com.dwinovo.numen.api.sdk.EntityLabel;
 import com.dwinovo.numen.api.seat.ServerSeats;
+import net.minecraft.server.MinecraftServer;
 import net.minecraft.server.level.ServerPlayer;
 
 import java.util.Locale;
+import java.util.Map;
 import java.util.UUID;
+import java.util.concurrent.ConcurrentHashMap;
 
 /**
  * 原版私信（{@code /msg}、{@code /tell}、{@code /w}）与联机近距离公屏点名怎么到她的座位：
@@ -19,12 +23,23 @@ import java.util.UUID;
  *       携带该玩家独立好感度唤醒，交由 AI 结合关系自主决定怎么回应（绝不误当主人，也不响应假玩家避免互聊死循环）。</li>
  * </ul>
  *
+ * <p>同时兼容原版签名聊天包、离线/NoChatReports 伪装或系统转包以及 Forge {@code ServerChatEvent}，
+ * 经短期去重窗保证同一句话绝不双触发。
+ *
  * <p>线程:服务端主线程。
  */
 public final class Hearing {
 
     /** 公屏点名听见半径（格）。 */
     public static final double PUBLIC_HEAR_RADIUS = 24.0;
+    /** 同一条聊天在多通道（ServerChatEvent + FakeClient）同时到达时的去重窗口（ms）。 */
+    static final long DEDUP_WINDOW_MS = 1_500L;
+    private static final long DEDUP_SWEEP_MS = 10_000L;
+    private static final Map<String, Long> RECENT_HEARD = new ConcurrentHashMap<>();
+
+    static {
+        ServerLifecycle.onStopped(RECENT_HEARD::clear);
+    }
 
     private Hearing() {}
 
@@ -32,22 +47,40 @@ public final class Hearing {
      * 原版 {@code /msg}(与 {@code /tell}、{@code /w})发给她的话。
      */
     public static void whisper(NumenPlayer companion, UUID sender, String senderName, String text) {
-        if (text == null || text.isBlank()) {
+        if (companion == null || text == null || text.isBlank()) {
             return;
         }
-        String who = EntityLabel.shown(sender, senderName);
-        if (companion.isOwnedByPlayer(sender)) {
+        String senderKey = sender != null ? sender.toString() : (senderName == null ? "" : senderName.trim());
+        if (!markNotDuplicate("whisper", companion.getUUID(), senderKey, text, System.currentTimeMillis())) {
+            return;
+        }
+        String who = sender != null ? EntityLabel.shown(sender, senderName) : (senderName == null ? "unknown" : senderName);
+        if (sender != null && companion.isOwnedByPlayer(sender)) {
             ServerSeats.hear(companion.getUUID(),
                     EventQueue.said(text, ServerSeats.dayTime(), who, null, System.currentTimeMillis()));
             return;
         }
-        ServerPlayer player = companion.getServer() == null ? null
+        ServerPlayer player = sender == null || companion.getServer() == null ? null
                 : companion.getServer().getPlayerList().getPlayer(sender);
         if (player != null && !(player instanceof NumenPlayer)) {
             AffinityEvents.onPlayerAddressedCompanion(companion, player, text, true);
         } else {
             ServerSeats.tell(companion.getUUID(), EventTypes.TALK,
                     "[" + who + " → " + companion.getName().getString() + "] " + text);
+        }
+    }
+
+    /**
+     * 服务端广播入口（供 Forge {@code ServerChatEvent} 等源头事件调用，彻底绕过 NoChatReports 等转包模组）。
+     */
+    public static void broadcastPublicChat(MinecraftServer server, ServerPlayer sender, String text) {
+        if (server == null || sender == null || sender instanceof NumenPlayer || text == null || text.isBlank()) {
+            return;
+        }
+        for (ServerPlayer candidate : server.getPlayerList().getPlayers()) {
+            if (candidate instanceof NumenPlayer companion && companion != sender) {
+                publicChat(companion, sender, text);
+            }
         }
     }
 
@@ -65,6 +98,9 @@ public final class Hearing {
         if (!mentionsCompanion(text, companion.getName().getString())) {
             return;
         }
+        if (!markNotDuplicate("public", companion.getUUID(), sender.getUUID().toString(), text, System.currentTimeMillis())) {
+            return;
+        }
         if (companion.isOwnedByPlayer(sender.getUUID())) {
             String who = EntityLabel.shown(sender);
             ServerSeats.hear(companion.getUUID(),
@@ -72,6 +108,24 @@ public final class Hearing {
         } else {
             AffinityEvents.onPlayerAddressedCompanion(companion, sender, text, false);
         }
+    }
+
+    /** 返回 {@code true} 表示这条消息近期未投递过并登记；窗口内重复到达则返回 {@code false}。 */
+    static boolean markNotDuplicate(String kind, UUID companion, String senderKey, String text, long nowMs) {
+        if (RECENT_HEARD.size() > 256) {
+            RECENT_HEARD.entrySet().removeIf(e -> nowMs - e.getValue() > DEDUP_SWEEP_MS);
+        }
+        String key = kind + "|" + companion + "|" + senderKey + "|" + text.trim();
+        Long prev = RECENT_HEARD.get(key);
+        if (prev != null && nowMs - prev < DEDUP_WINDOW_MS) {
+            return false;
+        }
+        RECENT_HEARD.put(key, nowMs);
+        return true;
+    }
+
+    static void clearDedupForTest() {
+        RECENT_HEARD.clear();
     }
 
     /**

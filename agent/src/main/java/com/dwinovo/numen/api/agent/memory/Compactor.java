@@ -90,7 +90,7 @@ public final class Compactor implements MemoryPort {
             - [Data, examples, or references needed to continue: coordinates and dimensions, where bases and landmarks are, key items in the inventory and how many, routes that failed and what was learned]
             - [Or "(none)" if not applicable]
 
-            Keep each section concise.\s""" + KEEP_EXACT;
+            Keep each section concise and keep the whole summary compact (target under ~1,800 words / ~6,000 chars); do not dump raw tool lists.\s""" + KEEP_EXACT;
 
     /** 第二次起的提示词:在 {@code <previous-summary>} 里的上一份摘要之上合并新消息。 */
     static final String UPDATE_SUMMARIZATION_PROMPT = """
@@ -139,7 +139,7 @@ public final class Compactor implements MemoryPort {
             ## Critical Context
             - [Preserve important context, add new if needed]
 
-            Keep each section concise.\s""" + KEEP_EXACT;
+            Keep each section concise and keep the whole summary compact (target under ~1,800 words / ~6,000 chars): replace superseded details instead of appending endlessly.\s""" + KEEP_EXACT;
 
     /** 切点劈在一轮中间时,那一轮切点之前的半截用的提示词:只写这半截里有的,不去推后面的。 */
     static final String TURN_PREFIX_SUMMARIZATION_PROMPT = """

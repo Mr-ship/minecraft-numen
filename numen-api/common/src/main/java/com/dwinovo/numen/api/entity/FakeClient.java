@@ -124,6 +124,9 @@ public final class FakeClient {
         } else if (packet instanceof ClientboundGameEventPacket event && event.getEvent() == ClientboundGameEventPacket.WIN_GAME) {
             Companions.awaitRespawnClick(player);   // 服务端叫她的客户端去看通关字幕,原版等看完后的"重生"点击
         } else if (packet instanceof ClientboundSystemChatPacket said) {
+            if (arrived && !said.overlay() && handleSystemWhisper(said.content())) {
+                return;
+            }
             heard(said.content(), said.overlay());
         } else if (arrived && packet instanceof net.minecraft.network.protocol.game.ClientboundPlayerChatPacket chat) {
             var registry = player.server.registryAccess().registryOrThrow(net.minecraft.core.registries.Registries.CHAT_TYPE);
@@ -140,7 +143,53 @@ public final class FakeClient {
                     }
                 }
             }
+        } else if (arrived && packet instanceof net.minecraft.network.protocol.game.ClientboundDisguisedChatPacket disguised) {
+            var registry = player.server.registryAccess().registryOrThrow(net.minecraft.core.registries.Registries.CHAT_TYPE);
+            var resolved = disguised.chatType().resolve(player.server.registryAccess()).orElse(null);
+            if (resolved != null) {
+                String body = disguised.message().getString();
+                String senderName = disguised.chatType().name().getString();
+                net.minecraft.server.level.ServerPlayer sender = player.server.getPlayerList().getPlayerByName(senderName);
+                if (resolved.chatType() == registry.get(net.minecraft.network.chat.ChatType.MSG_COMMAND_INCOMING)) {
+                    com.dwinovo.numen.api.talk.Hearing.whisper(player,
+                            sender != null ? sender.getUUID() : null, senderName, body);
+                } else if (resolved.chatType() == registry.get(net.minecraft.network.chat.ChatType.CHAT)) {
+                    if (sender != null && !(sender instanceof NumenPlayer)) {
+                        com.dwinovo.numen.api.talk.Hearing.publicChat(player, sender, body);
+                    }
+                }
+            }
         }
+    }
+
+    /**
+     * 兼容 NoChatReports（convertToGameMessage=true）把 {@code /msg} 私聊改写成系统聊天包的场景：
+     * 识别原版翻译键 {@code commands.message.display.incoming}，提取发送者与正文并走正常私聊通道。
+     */
+    private boolean handleSystemWhisper(Component content) {
+        if (commandOutput != null || content == null) {
+            return false;
+        }
+        if (!(content.getContents() instanceof net.minecraft.network.chat.contents.TranslatableContents tc)) {
+            return false;
+        }
+        if (!"commands.message.display.incoming".equals(tc.getKey())) {
+            return false;
+        }
+        Object[] args = tc.getArgs();
+        if (args.length < 2) {
+            return false;
+        }
+        String senderName = args[0] instanceof Component c ? c.getString() : String.valueOf(args[0]);
+        String body = args[1] instanceof Component c ? c.getString() : String.valueOf(args[1]);
+        if (body == null || body.isBlank()) {
+            return false;
+        }
+        net.minecraft.server.level.ServerPlayer sender = player.server == null ? null
+                : player.server.getPlayerList().getPlayerByName(senderName);
+        com.dwinovo.numen.api.talk.Hearing.whisper(player,
+                sender != null ? sender.getUUID() : null, senderName, body);
+        return true;
     }
 
     /** 她到达了:从这一刻起,服务端对她说的话才交给大脑。{@link CompanionFactory} 在到达的加入步骤做完时调。 */

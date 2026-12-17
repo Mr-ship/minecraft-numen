@@ -180,7 +180,7 @@ public final class NumenEvents {
      * 同伴闲置达到自主阈值时的主动思考唤醒（急件，确保内置与外接大脑及时行动、绝不傻站挂机）。
      */
     public static void idleMoment(NumenPlayer companion, String observation) {
-        emit(companion, EventTypes.TIMER, Map.of("kind", "idle_autonomy"), observation, true);
+        emit(companion, EventTypes.TIMER, Map.of("source", "idle_autonomy"), observation, true);
     }
 
     /**
@@ -453,7 +453,11 @@ public final class NumenEvents {
         sb.append(EventClock.stamp(dayTime));
         if (attrs != null) {
             for (Map.Entry<String, String> e : attrs.entrySet()) {
-                sb.append(' ').append(e.getKey()).append("=\"").append(escape(e.getValue())).append('"');
+                String key = e.getKey();
+                if (key == null || key.isEmpty() || "kind".equals(key) || "day".equals(key) || "t".equals(key)) {
+                    continue;
+                }
+                sb.append(' ').append(key).append("=\"").append(escape(e.getValue())).append('"');
             }
         }
         return sb.append('>').append(escape(text)).append("</event>").toString();

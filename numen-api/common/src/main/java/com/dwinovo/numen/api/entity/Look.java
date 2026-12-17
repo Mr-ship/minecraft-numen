@@ -81,6 +81,9 @@ public final class Look {
     }
 
     private void rotate(float yaw, float pitch) {
+        if (!Float.isFinite(yaw) || !Float.isFinite(pitch)) {
+            return;
+        }
         body.setYRot(yaw);
         body.setYHeadRot(yaw);
         body.setYBodyRot(yaw);

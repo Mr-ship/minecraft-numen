@@ -118,4 +118,18 @@ class NumenEventsTest {
         assertEquals(EventTypes.Delivery.Joins.ANY_CALL, EventTypes.get(EventTypes.PROGRAM_STOPPED).delivery().joins(),
                 "but it rides along with the next call");
     }
+
+    @Test
+    void composeNeverEmitsDuplicateHeaderAttributes() {
+        java.util.Map<String, String> attrs = new java.util.LinkedHashMap<>();
+        attrs.put("kind", "idle_autonomy");
+        attrs.put("day", "99");
+        attrs.put("t", "00:00");
+        attrs.put("source", "idle_autonomy");
+        EventQueue.Entry e = NumenEvents.entry(0L, EventTypes.TIMER, attrs, "Free-will moment", 1L, true);
+        assertEquals(1, e.text().split("kind=\"", -1).length - 1, "must contain exactly one kind attribute: " + e.text());
+        assertEquals(1, e.text().split(" day=\"", -1).length - 1, "must contain exactly one day attribute: " + e.text());
+        assertEquals(1, e.text().split(" t=\"", -1).length - 1, "must contain exactly one t attribute: " + e.text());
+        assertTrue(e.text().contains("source=\"idle_autonomy\""), e.text());
+    }
 }
