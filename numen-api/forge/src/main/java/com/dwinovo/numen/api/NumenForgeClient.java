@@ -85,6 +85,7 @@ public final class NumenForgeClient {
         com.dwinovo.numen.api.client.data.ClientNumenState.clear();
         com.dwinovo.numen.api.client.agent.KnownSkins.clear();
         com.dwinovo.numen.api.client.hud.SpeechBubbles.clear();
+        com.dwinovo.numen.api.client.hud.ClientAffinityBoard.clear();
         com.dwinovo.numen.api.client.chat.QuickVoice.clear();
         com.dwinovo.numen.api.client.chat.ChatLines.clearLive();
         com.dwinovo.numen.api.client.agent.NumenRoster.instance().clear();

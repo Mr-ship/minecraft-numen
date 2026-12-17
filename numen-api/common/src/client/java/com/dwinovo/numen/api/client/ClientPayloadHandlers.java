@@ -49,6 +49,7 @@ public final class ClientPayloadHandlers {
         ClientPayloadSink.tokenOrder = ClientTokens::carryOut;
         ClientPayloadSink.seat = com.dwinovo.numen.api.client.seat.ClientSeats::received;
         ClientPayloadSink.backpack = com.dwinovo.numen.api.client.screen.BackpackScreen::open;
+        ClientPayloadSink.affinityBoard = com.dwinovo.numen.api.client.hud.ClientAffinityBoard::update;
         com.dwinovo.numen.api.client.agent.ClientCompanions.install();
         // 看图要渲染器,只有客户端有:Look 在这里登记,专用服务器、单测与评测里没有它
         com.dwinovo.numen.api.agent.tool.ToolRegistry.register(
@@ -89,6 +90,12 @@ public final class ClientPayloadHandlers {
             case OPEN_SETTINGS -> com.dwinovo.numen.api.client.screen.NumenScreen.openSettings();
             case DEBUG_TEXT_ON -> ChatDisplayModes.set(new RawMessageMode());
             case DEBUG_TEXT_OFF -> ChatDisplayModes.set(null);
+            case TOGGLE_AFFINITY_BOARD -> {
+                boolean shown = com.dwinovo.numen.api.client.hud.ClientAffinityBoard.toggleVisible();
+                com.dwinovo.numen.api.client.hud.NumenHudToasts.push(
+                        com.dwinovo.numen.api.client.ui.NumenToasts.Severity.INFO,
+                        shown ? "已开启好感度常驻看板" : "已隐藏好感度常驻看板（可随时用 /numen affinity board 重开）");
+            }
         }
     }
 }

@@ -28,6 +28,12 @@ final class Run {
     boolean overflowRecovered;
     /** 这次 run 的第几次模型调用,只增不减;重试也接着数。 */
     int turnNo;
+    /** 本轮是由服务端空闲自主思考心跳（idle_autonomy）唤醒且主人未插话。 */
+    boolean autonomousTurn;
+    /** 本次自主唤醒轮里模型是否已经真正调用过工具。 */
+    boolean actedInTurn;
+    /** 自主唤醒轮中若模型偷懒未调工具就结束，最多触发一次硬纠偏，避免死循环。 */
+    boolean autonomyNudged;
 
     Run(long id, boolean control, boolean retried, boolean ownerSpoke) {
         this.id = id;

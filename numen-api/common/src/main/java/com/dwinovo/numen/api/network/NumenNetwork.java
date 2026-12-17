@@ -337,5 +337,10 @@ public final class NumenNetwork {
                 com.dwinovo.numen.api.network.payload.SetCompanionOptionPayload.ID,
                 com.dwinovo.numen.api.network.payload.SetCompanionOptionPayload::read,
                 com.dwinovo.numen.api.network.payload.SetCompanionOptionPayload::handle);
+        // S→C: per-viewer live companion affinity board HUD snapshot.
+        toClient(
+                com.dwinovo.numen.api.network.payload.AffinityBoardPayload.ID,
+                com.dwinovo.numen.api.network.payload.AffinityBoardPayload::read,
+                com.dwinovo.numen.api.network.payload.AffinityBoardPayload::handle);
     }
 }

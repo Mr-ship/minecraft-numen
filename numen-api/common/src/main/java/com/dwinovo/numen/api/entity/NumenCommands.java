@@ -168,6 +168,7 @@ public final class NumenCommands {
         graft(dispatcher, Commands.literal("debug").executes(NumenCommands::toggleDebugText));
         graft(dispatcher, tokenCommand());
         graft(dispatcher, affinityCommand());
+        graft(dispatcher, tuneCommand());
         graft(dispatcher, Commands.literal("drive").requires(source -> com.dwinovo.numen.api.platform.Services.permissions().isGameMaster(source))
                 .then(Commands.argument("companion", StringArgumentType.string())
                         .suggests((ctx, builder) -> SharedSuggestionProvider.suggest(companionsHere(ctx.getSource())
@@ -341,6 +342,8 @@ public final class NumenCommands {
 
     private static LiteralArgumentBuilder<CommandSourceStack> affinityCommand() {
         return Commands.literal("affinity")
+                .then(Commands.literal("board")
+                        .executes(ctx -> clientAction(ctx, ClientUiActionPayload.Action.TOGGLE_AFFINITY_BOARD)))
                 .then(Commands.argument("companion", StringArgumentType.string())
                         .suggests((ctx, builder) -> SharedSuggestionProvider.suggest(
                                 companionsHere(ctx.getSource())
@@ -498,9 +501,84 @@ public final class NumenCommands {
         var data = store.forCompanionPlayer(her.getUUID(), target.uuid(), target.isOwner(), target.name());
         var adj = data.setScore(score, "指令调整", her.getServer().overworld().getDayTime());
         store.markChanged();
+        ServerPlayer onlineTarget = her.getServer().getPlayerList().getPlayer(target.uuid());
+        if (onlineTarget != null) {
+            com.dwinovo.numen.api.affinity.AffinityBoardSync.pushChange(onlineTarget, her.getUUID(), adj.delta(), "指令调整");
+        }
         ctx.getSource().sendSuccess(() -> Component.literal("已将 " + her.getName().getString()
                 + " 对 " + target.name() + " 的好感度设为 " + adj.afterScore()
                 + "（" + adj.afterTier().zhLabel() + "）"), false);
+        return 1;
+    }
+
+    // ==================== 游戏内零重启热调优命令 (/numen tune) ====================
+
+    private static LiteralArgumentBuilder<CommandSourceStack> tuneCommand() {
+        return Commands.literal("tune")
+                .executes(NumenCommands::showTune)
+                .then(Commands.literal("list").executes(NumenCommands::showTune))
+                .then(Commands.literal("add")
+                        .then(Commands.argument("rule", StringArgumentType.greedyString())
+                                .executes(ctx -> {
+                                    String raw = StringArgumentType.getString(ctx, "rule");
+                                    var store = com.dwinovo.numen.api.selftune.SelfTuneSavedData.get(ctx.getSource().getServer());
+                                    String added = store.addRule(null, true, raw);
+                                    if (added.isEmpty()) {
+                                        ctx.getSource().sendFailure(Component.literal("规则内容不能为空。"));
+                                        return 0;
+                                    }
+                                    ctx.getSource().sendSuccess(() -> Component.literal("[热调优] 已新增全员实时规则（下一轮立即生效，无需重启）：" + added)
+                                            .withStyle(net.minecraft.ChatFormatting.GREEN), false);
+                                    return 1;
+                                })))
+                .then(Commands.literal("remove")
+                        .then(Commands.argument("selector", StringArgumentType.greedyString())
+                                .executes(ctx -> {
+                                    String sel = StringArgumentType.getString(ctx, "selector");
+                                    var store = com.dwinovo.numen.api.selftune.SelfTuneSavedData.get(ctx.getSource().getServer());
+                                    String removed = store.removeRule(null, true, sel);
+                                    if (removed == null) {
+                                        ctx.getSource().sendFailure(Component.literal("未找到匹配的全员热规则：" + sel));
+                                        return 0;
+                                    }
+                                    ctx.getSource().sendSuccess(() -> Component.literal("[热调优] 已移除全员规则：" + removed)
+                                            .withStyle(net.minecraft.ChatFormatting.YELLOW), false);
+                                    return 1;
+                                })))
+                .then(Commands.literal("interval")
+                        .then(Commands.argument("seconds", IntegerArgumentType.integer(0,
+                                com.dwinovo.numen.api.selftune.SelfTuneSavedData.MAX_IDLE_SECONDS))
+                                .executes(ctx -> {
+                                    int sec = IntegerArgumentType.getInteger(ctx, "seconds");
+                                    var store = com.dwinovo.numen.api.selftune.SelfTuneSavedData.get(ctx.getSource().getServer());
+                                    int saved = store.setIdleIntervalSeconds(sec);
+                                    int effSec = com.dwinovo.numen.api.selftune.SelfTuneSavedData.effectiveIdleTicks(
+                                            ctx.getSource().getServer(),
+                                            com.dwinovo.numen.api.config.ReflexConfig.current().idleAutonomyTicks()) / 20;
+                                    ctx.getSource().sendSuccess(() -> Component.literal(saved == 0
+                                            ? "[热调优] 已恢复默认自主思考心跳间隔（" + effSec + " 秒），立即生效。"
+                                            : "[热调优] 已将全员自主思考心跳间隔热调为 " + effSec + " 秒，立即生效。")
+                                            .withStyle(net.minecraft.ChatFormatting.AQUA), false);
+                                    return 1;
+                                })));
+    }
+
+    private static int showTune(CommandContext<CommandSourceStack> ctx) {
+        var server = ctx.getSource().getServer();
+        var store = com.dwinovo.numen.api.selftune.SelfTuneSavedData.get(server);
+        int effSec = com.dwinovo.numen.api.selftune.SelfTuneSavedData.effectiveIdleTicks(
+                server, com.dwinovo.numen.api.config.ReflexConfig.current().idleAutonomyTicks()) / 20;
+        StringBuilder sb = new StringBuilder("[热调优状态] 自主心跳间隔：").append(effSec).append(" 秒");
+        if (store.globalRules().isEmpty()) {
+            sb.append("\n全员热规则：（暂无，可用 /numen tune add <规则> 实时添加，或直接游戏里让 AI 自己调用 numen.self.add_rule）");
+        } else {
+            sb.append("\n全员热规则：");
+            for (int i = 0; i < store.globalRules().size(); i++) {
+                sb.append("\n  ").append(i + 1).append(". ").append(store.globalRules().get(i));
+            }
+        }
+        String text = sb.toString();
+        ctx.getSource().sendSuccess(() -> Component.literal(text).withStyle(net.minecraft.ChatFormatting.AQUA), false);
         return 1;
     }
 }

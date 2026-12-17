@@ -31,7 +31,8 @@ public final class SystemPromptComposer {
         sections.add(NumenPrompts.MEMORY);
         sections.add(NumenPrompts.CONTACTS);
         if (personaText != null && !personaText.isBlank()) {
-            sections.add(NumenPrompts.PERSONA_HEADING + "\n" + personaText.strip());
+            sections.add(NumenPrompts.PERSONA_HEADING + "\n" + personaText.strip()
+                    + "\n\n" + NumenPrompts.PERSONA_AUTONOMY_OVERRIDE);
         }
         if (!skillList.isEmpty()) {
             sections.add(skillList);

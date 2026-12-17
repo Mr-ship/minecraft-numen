@@ -31,4 +31,5 @@ public final class ClientPayloadSink {
     public static volatile Consumer<LibraryPayload> library = p -> {};
     public static volatile Consumer<com.dwinovo.numen.api.network.payload.SeatPayload> seat = p -> {};
     public static volatile Consumer<com.dwinovo.numen.api.network.payload.BackpackOpenPayload> backpack = p -> {};
+    public static volatile Consumer<com.dwinovo.numen.api.network.payload.AffinityBoardPayload> affinityBoard = p -> {};
 }

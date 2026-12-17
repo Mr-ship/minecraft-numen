@@ -15,7 +15,7 @@ import net.minecraft.resources.ResourceLocation;
  */
 public record ClientUiActionPayload(Action action) implements NumenPayload {
 
-    public enum Action { OPEN_SETTINGS, DEBUG_TEXT_ON, DEBUG_TEXT_OFF }
+    public enum Action { OPEN_SETTINGS, DEBUG_TEXT_ON, DEBUG_TEXT_OFF, TOGGLE_AFFINITY_BOARD }
 
     public static final ResourceLocation ID = new ResourceLocation(Constants.MOD_ID, "client_ui_action");
 

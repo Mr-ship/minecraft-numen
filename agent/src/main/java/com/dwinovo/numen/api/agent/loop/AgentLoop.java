@@ -424,8 +424,26 @@ public final class AgentLoop {
         transcript.resetTurnCount();   // 新输入开始一条新链:只是日志编号
         if (batch.stream().anyMatch(e -> EventTypes.get(e.type()).ownerWords())) {
             run.ownerSpoke = true;
+            run.autonomousTurn = false;
+        } else if (batch.stream().anyMatch(AgentLoop::isAutonomousIdleEntry)) {
+            run.autonomousTurn = true;
+            run.actedInTurn = false;
+            run.autonomyNudged = false;
         }
     }
+
+    private static boolean isAutonomousIdleEntry(EventQueue.Entry e) {
+        if (e == null || e.text() == null) {
+            return false;
+        }
+        return e.text().contains("source=\"idle_autonomy\"") || e.text().contains("Free-will moment");
+    }
+
+    private static final String AUTONOMY_ACTION_NUDGE =
+            "[Autonomy check] You ended this free-will turn without calling any tool or taking action in the world. "
+            + "Never stand idle, wait for orders, or ask what to do next — decide ONE concrete action on your own "
+            + "right now (explore, sprint, sneak, gather, craft, build, pick a class, look around, or react to "
+            + "something nearby) and actually run a tool to do it. Use PASS only AFTER acting if nothing needs to be said.";
 
     private void onModel(long id, ModelRequest request, ModelOutcome outcome) {
         if (!current(id)) {
@@ -458,8 +476,14 @@ public final class AgentLoop {
                 emit(new LoopEvent.AssistantMessage(id, reply));
             }
             if (reply.hasToolCalls()) {
+                run.actedInTurn = true;
                 run.phase = Phase.TOOLS;
                 tools.run(reply.toolCalls(), toolSink(id));
+            } else if (run.autonomousTurn && !run.actedInTurn && !run.autonomyNudged) {
+                run.autonomyNudged = true;
+                AiLog.LOG.info("[numen-entity#{}] autonomous turn ended with no tool call; nudging once to act", name);
+                transcript.addMeta(AUTONOMY_ACTION_NUDGE);
+                turn(true);
             } else {
                 transcript.resetTurnCount();
                 turn(false);   // 本来要停了:队里还有要她回应的就接着走,没有才收尾

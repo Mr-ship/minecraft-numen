@@ -1333,4 +1333,48 @@ class AgentLoopTest extends LoopHarness {
             assertEquals(2L, model.lastRunId);
         }
     }
+
+    /** 自主思考心跳下模型偷懒不调工具直接 PASS / 空说时,循环最多硬纠偏一次;普通聊天不误触发。 */
+    @Nested
+    class AutonomousActionNudge {
+
+        @Test
+        void passivePassOnIdleAutonomyIsNudgedOnceToActuallyUseATool() {
+            loop.produce(List.of(new EventQueue.Entry(EventTypes.TIMER,
+                    "<event kind=\"timer\" day=\"0\" t=\"08:00\" source=\"idle_autonomy\">Free-will moment (#1)</event>",
+                    0, true)));
+            assertEquals(1, model.calls.size());
+
+            model.last().say("PASS");
+            assertEquals(2, model.calls.size(), "自主心跳空回 PASS 应立刻追问纠偏一次");
+            assertTrue(model.last().lastUser().contains("[Autonomy check]"), model.last().lastUser());
+
+            model.last().callTools(new LlmToolCall("act1", "Lua", "{\"code\":\"return 1\"}"));
+            tools.finish("act1");
+            assertEquals(3, model.calls.size());
+            model.last().say("PASS");
+            assertEquals(3, model.calls.size(), "真正调过工具后再回 PASS 应安静收尾");
+            assertTrue(loop.settled());
+        }
+
+        @Test
+        void autonomyNudgeFiresAtMostOnceEvenIfModelStillRefusesToAct() {
+            loop.produce(List.of(new EventQueue.Entry(EventTypes.TIMER,
+                    "<event kind=\"timer\" day=\"0\" t=\"08:00\" source=\"idle_autonomy\">Free-will moment (#2)</event>",
+                    0, true)));
+            model.last().say("PASS");
+            assertEquals(2, model.calls.size());
+            model.last().say("PASS");
+            assertEquals(2, model.calls.size(), "最多纠偏一次,绝不死循环");
+            assertTrue(loop.settled());
+        }
+
+        @Test
+        void ordinaryOwnerChatWithoutToolsNeverTriggersAutonomyNudge() {
+            ownerSays("今天天气不错");
+            model.last().say("是啊，晒太阳挺舒服的。");
+            assertEquals(1, model.calls.size(), "普通闲聊不应触发自主纠偏");
+            assertTrue(loop.settled());
+        }
+    }
 }

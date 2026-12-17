@@ -81,4 +81,14 @@ class SystemPromptComposerTest {
         assertTrue(SystemPromptComposer.compose(null, catalog(List.of("numen"), List.of()), "")
                 .endsWith("\n\nLua API: numen. Read one with ApiSearch before you use it."));
     }
+
+    @Test
+    void everyBoundPersonaAutomaticallyAppendsUniversalAutonomyRule() {
+        String prompt = SystemPromptComposer.compose("You are a quiet contestant waiting for orders.",
+                catalog(List.of("minecraft"), List.of()), "");
+        assertTrue(prompt.contains(NumenPrompts.PERSONA_AUTONOMY_OVERRIDE), prompt);
+        assertTrue(prompt.indexOf("You are a quiet contestant") < prompt.indexOf(NumenPrompts.PERSONA_AUTONOMY_OVERRIDE),
+                "autonomy override must appear right after the custom persona text");
+        assertFalse(prompt.contains("numen"), "override must not name any plugin");
+    }
 }

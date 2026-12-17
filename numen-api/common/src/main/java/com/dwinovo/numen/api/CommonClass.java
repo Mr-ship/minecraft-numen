@@ -46,9 +46,14 @@ public class CommonClass {
             numen.on(com.dwinovo.numen.api.CompanionEvent.REMOVE, body -> {
                 com.dwinovo.numen.api.task.CompanionTickDispatcher.onCompanionRemoved(body);
                 com.dwinovo.numen.api.affinity.AffinityEvents.forget(body.getUUID());
+                if (body.getServer() != null) {
+                    com.dwinovo.numen.api.selftune.SelfTuneSavedData.get(body.getServer()).forgetCompanion(body.getUUID());
+                    com.dwinovo.numen.api.affinity.AffinityBoardSync.syncAll(body.getServer(), false);
+                }
             });
             numen.registerEventType(com.dwinovo.numen.api.affinity.AffinityEvents.EVENT_KIND, false);
             numen.contributeBodyState(com.dwinovo.numen.api.affinity.AffinityEvents::bodyStateFragment);
+            numen.contributeBodyState(com.dwinovo.numen.api.selftune.SelfTuneSavedData::bodyStateFragment);
         });
         // Numen API 自带姿态链的名册文书:提示词总览里的一行。
         com.dwinovo.numen.api.task.reflex.ReflexRegistry.register(
@@ -113,6 +118,8 @@ public class CommonClass {
             numen.api("task", "The background task and your pending timers.", com.dwinovo.numen.api.task.TaskApi.class);
             numen.api("affinity", "Your feelings toward your owner: affinity score (-100..100), mood, likes/dislikes, wishes you set and complete yourself, and your favor/grudge ledger.",
                     com.dwinovo.numen.api.affinity.AffinityApi.class);
+            numen.api("self", "Live zero-restart self-tuning: inspect or update your own (or global) behavioral directives and autonomous heartbeat interval directly in-game.",
+                    com.dwinovo.numen.api.selftune.SelfTuneApi.class);
         });
     }
 }

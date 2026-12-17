@@ -185,6 +185,7 @@ public final class AffinityApi {
                 CompanionAffinity.Wish created = data.addWish(title, dayTime);
                 store.markChanged();
                 notifyPlayerWishAdded(her, target.online(), created);
+                AffinityBoardSync.pushChange(target.online(), her.getUUID(), 0, "");
                 yield new AffinityWishOutcome(target.displayName(), "add", created.id(), created.title(),
                         data.score(), data.tier().id(), wishViews(data));
             }
@@ -199,6 +200,7 @@ public final class AffinityApi {
                 CompanionAffinity.Adjustment adj = data.adjust(bonus, note, "开心", dayTime, true, true);
                 store.markChanged();
                 notifyPlayerWishCompleted(her, target.online(), done, adj);
+                AffinityBoardSync.pushChange(target.online(), her.getUUID(), adj.delta(), "完成心愿：" + done.title());
                 yield new AffinityWishOutcome(target.displayName(), "complete", done.id(), done.title(),
                         data.score(), data.tier().id(), wishViews(data));
             }
@@ -209,6 +211,7 @@ public final class AffinityApi {
                     throw new ApiError(ErrorKind.NOT_FOUND, "no open wish matching '" + key + "'", null);
                 }
                 store.markChanged();
+                AffinityBoardSync.pushChange(target.online(), her.getUUID(), 0, "");
                 yield new AffinityWishOutcome(target.displayName(), "cancel", removed.id(), removed.title(),
                         data.score(), data.tier().id(), wishViews(data));
             }
@@ -227,6 +230,7 @@ public final class AffinityApi {
         CompanionAffinity data = store.forCompanionPlayer(her.getUUID(), target.uuid(), target.isOwner(), target.displayName());
         data.updateProfile(args.mood().orElse(null), args.likes().orElse(null), args.dislikes().orElse(null));
         store.markChanged();
+        AffinityBoardSync.pushChange(target.online(), her.getUUID(), 0, "");
         return toStatus(her, target, data, store);
     }
 
@@ -327,6 +331,7 @@ public final class AffinityApi {
                 .append(Component.literal(" → " + adj.afterScore() + tierNote).withStyle(adj.afterTier().color()))
                 .append(Component.literal(" — " + adj.reason()).withStyle(ChatFormatting.GRAY));
         recipient.sendSystemMessage(msg);
+        AffinityBoardSync.pushChange(recipient, companion.getUUID(), adj.delta(), adj.reason());
     }
 
     private static void notifyPlayerWishAdded(NumenPlayer companion, ServerPlayer recipient, CompanionAffinity.Wish wish) {

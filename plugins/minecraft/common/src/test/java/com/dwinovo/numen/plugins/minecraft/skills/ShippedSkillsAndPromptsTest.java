@@ -259,9 +259,24 @@ class ShippedSkillsAndPromptsTest {
         build.setAccessible(true);
         String text = (String) build.invoke(null);
 
-        containsAll(text, List.of("<affinity>", "numen.affinity.*", "minecraft.move.sprint",
-                "minecraft.move.sneak", "minecraft.move.crouch", "never idle",
-                "Trust starts full (100)", "recovers slowly", "at low standing", "fight back"), "McpInstructions");
+        containsAll(text, List.of("<affinity>", "numen.affinity.*", "numen.self.add_rule",
+                "minecraft.move.sprint", "minecraft.move.sneak", "minecraft.move.crouch", "never idle",
+                "Trust starts full (100)", "recovers slowly", "at low standing", "fight back",
+                "get_events", "等下一句"), "McpInstructions");
         assertTrue(text.length() < 4096, "McpInstructions 太长会被客户端截掉: " + text.length());
+    }
+
+    // (k) 所有人设都具备后置强制自主内核,且出厂人设不再引导反问"下一步干什么"
+    @Test
+    void universalAutonomyCoversAllPersonasAndBansAskingWhatsNext() throws IOException {
+        containsAll(NumenPrompts.PERSONA_AUTONOMY_OVERRIDE, List.of(
+                "Universal Autonomy Rule", "Never stand still", "下一步干什么", "等下一句", "Lua"
+        ), "NumenPrompts.PERSONA_AUTONOMY_OVERRIDE");
+        for (String name : PERSONAS) {
+            String md = resource("/numen/persona/minecraft/" + name + ".md");
+            assertTrue(md.contains("下一步干什么"), name + " should explicitly reject asking what to do next");
+            assertFalse(md.contains("我投下矿一票"), name + " should not teach asking owner to pick next step");
+            assertFalse(md.contains("团子投烤鱼"), name + " should not teach asking owner to pick next step");
+        }
     }
 }

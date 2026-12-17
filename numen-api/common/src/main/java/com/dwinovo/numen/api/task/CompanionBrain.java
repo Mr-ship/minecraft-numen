@@ -182,6 +182,7 @@ final class CompanionBrain {
         current.settleIfTerminal(companion);
         if ((companion.tickCount % 40) == 0) {
             com.dwinovo.numen.api.affinity.AffinityEvents.tickProximityAwareness(companion);
+            com.dwinovo.numen.api.affinity.AffinityBoardSync.syncAll(companion.getServer(), false);
         }
         tickIdleAutonomy(companion, winner);
         // 顺序有意义,别调回来:先让状态归位,再宣布结果。
@@ -237,7 +238,8 @@ final class CompanionBrain {
      * 不给任何写死的固定动作清单，彻底交由同伴结合性格、心情、好感与当下见闻自己思考决定做什么。
      */
     private void tickIdleAutonomy(NumenPlayer companion, Task winner) {
-        int threshold = com.dwinovo.numen.api.config.ReflexConfig.current().idleAutonomyTicks();
+        int threshold = com.dwinovo.numen.api.selftune.SelfTuneSavedData.effectiveIdleTicks(
+                companion.getServer(), com.dwinovo.numen.api.config.ReflexConfig.current().idleAutonomyTicks());
         // 仅当大脑真正在线就座且此刻没有在思考/跑脚本时才累计空闲，彻底避免离线堆叠队列或推理期重复发心跳
         boolean seatReady = com.dwinovo.numen.api.seat.ServerSeats.occupied(companion.getUUID())
                 && !com.dwinovo.numen.api.seat.ServerSeats.brainBusy(companion.getUUID());
@@ -255,7 +257,8 @@ final class CompanionBrain {
             }
             return;
         }
-        int waitTicks = idleThoughtStreak == 0 ? threshold : Math.max(threshold, 160);
+        // 首次进入世界或刚做完一件事转空闲时 1.5 秒（30 刻）即刻自启动，绝不在原地傻站；后续按配置阈值（默认 5 秒）持续巡检
+        int waitTicks = idleThoughtStreak == 0 ? Math.min(threshold, 30) : threshold;
         continuousIdleTicks++;
         if (continuousIdleTicks < waitTicks) {
             return;
@@ -344,12 +347,18 @@ final class CompanionBrain {
         if (!affinitySummary.isEmpty()) {
             obs.append(", ").append(affinitySummary);
         }
-        obs.append("). You are ALWAYS actively driving this body — never leave yourself idle or reply with a passive PASS. "
+        obs.append("). ");
+        if (idleThoughtStreak == 1) {
+            obs.append("You just arrived or just wrapped up your last move — DO NOT stand frozen waiting for an opening order "
+                    + "and DO NOT ask your owner \"what should we do next?\" or \"which option/class should I pick?\". ");
+        }
+        obs.append("You are ALWAYS actively driving this body — never leave yourself idle, never ignore this heartbeat with "
+                + "only get_events or PASS, and NEVER ask \"what next?\" / \"等下一句\" / \"你想让我干嘛\". "
                 + "No fixed script or chore checklist applies here: observe the live world around you and decide completely on "
                 + "your own (from your personality, mood, curiosity, memories, and relationship with your owner and nearby players) what to do next "
-                + "with your body — anything genuine counts, even walking to a nice vantage point to watch the sunset or rain, "
-                + "exploring, tinkering, teasing or reacting to people nearby, or chasing a whim. Act with Lua silently unless you "
-                + "genuinely want to speak, and avoid mechanically repeating your last routine.");
+                + "with your body — anything genuine counts (exploring nearby terrain, gathering or crafting what makes sense, choosing your own class/gear, "
+                + "building or tweaking something, walking up a ridge just to watch the sunset or rain, teasing or reacting to people nearby, or chasing a whim). "
+                + "Call Lua right now to actually do it, staying quiet unless you genuinely have something natural to say, and avoid mechanically repeating your last routine.");
         com.dwinovo.numen.api.event.NumenEvents.idleMoment(companion, obs.toString());
     }
 

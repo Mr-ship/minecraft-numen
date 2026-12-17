@@ -12,7 +12,10 @@ public final class NumenHud {
 
     public static void render(GuiGraphics g) {
         TalkHint.render(g);
-        if (!Minecraft.getInstance().options.hideGui) VoicePill.render(g);
+        if (!Minecraft.getInstance().options.hideGui) {
+            AffinityBoardHud.render(g);
+            VoicePill.render(g);
+        }
         NumenHudToasts.render(g);
     }
 }
